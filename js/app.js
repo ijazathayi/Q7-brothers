@@ -1082,7 +1082,23 @@ function wireEvents() {
 
   $('headerSearch').addEventListener('input', (e) => {
     state.search = e.target.value;
+    const ms = $('mobileSearch');
+    if (ms && ms.value !== e.target.value) ms.value = e.target.value;
     applyFilters();
+  });
+
+  $('mobileSearch')?.addEventListener('input', (e) => {
+    state.search = e.target.value;
+    const hs = $('headerSearch');
+    if (hs && hs.value !== e.target.value) hs.value = e.target.value;
+    applyFilters();
+  });
+
+  $('mobileSearch')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      $('mobileNav').classList.add('hidden');
+      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+    }
   });
 
   $('sortSelect').addEventListener('change', (e) => {

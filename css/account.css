@@ -321,3 +321,29 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .account-page { padding: 22px 14px 56px; }
+  .acc-card { padding: 18px 16px; }
+  .acc-hero { padding: 20px 16px; gap: 16px; }
+  .acc-hero-left { gap: 14px; }
+  .acc-avatar-lg { width: 56px; height: 56px; font-size: 26px; border-radius: 14px; }
+  .acc-hero-right { width: 100%; flex-direction: column; align-items: stretch; gap: 12px; }
+  .acc-hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mini-stat { min-width: 0; padding: 9px 8px; }
+  .mini-stat strong { font-size: 18px; }
+  .acc-tabbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .acc-tabbar::-webkit-scrollbar { display: none; }
+  .acc-nav-btn { flex-shrink: 0; padding: 9px 14px; font-size: 12.5px; }
+  .acc-content .product-grid { grid-template-columns: 1fr !important; }
+  .order-card { padding: 15px; }
+  .order-item-row { align-items: flex-start; }
+  .auth-showcase { padding: 6px 0; text-align: center; }
+  .auth-logo { margin: 0 auto 14px; width: 76px; height: 76px; }
+  .auth-perks { text-align: left; font-size: 13px; }
+}
