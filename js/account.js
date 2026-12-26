@@ -65,6 +65,10 @@ function showDashboard() {
   $('userAvatar').textContent = (currentUser.name || 'Q').charAt(0).toUpperCase();
   $('sidebarUserName').textContent = currentUser.name;
   $('sidebarUserEmail').textContent = currentUser.email;
+  const totalSpent = myOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
+  if ($('heroOrderCount')) $('heroOrderCount').textContent = myOrders.length;
+  if ($('heroWishCount')) $('heroWishCount').textContent = state.wishlist.length;
+  if ($('heroSpent')) $('heroSpent').textContent = formatMoney(totalSpent);
   renderTab(activeTab);
 }
 
@@ -78,36 +82,47 @@ function renderTab(tab) {
   if (tab === 'overview') {
     const activeOrders = myOrders.filter(o => !['delivered', 'cancelled'].includes(o.status)).length;
     const totalSpent = myOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
+    const savedCount = allProducts.filter(p => state.wishlist.includes(p.id)).length;
     c.innerHTML = `
-      <h2 class="acc-section-title">Welcome back, ${esc(currentUser.name)}</h2>
-      <div class="acc-stats-grid">
-        <div class="acc-stat"><span>Total Orders</span><strong>${myOrders.length}</strong></div>
-        <div class="acc-stat"><span>In Progress</span><strong>${activeOrders}</strong></div>
-        <div class="acc-stat"><span>Total Spent</span><strong>${formatMoney(totalSpent)}</strong></div>
-      </div>
-
-      <div class="acc-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-          <h3 style="font-family:var(--font-display);font-size:20px;text-transform:uppercase">Latest Order</h3>
-          <button class="btn-outline btn-sm" id="goOrdersBtn">View All Orders</button>
-        </div>
-        ${myOrders[0] ? `
-          <div class="order-card-head">
-            <div>
-              <strong>${esc(myOrders[0].order_number)}</strong>
-              <span style="color:var(--text-muted);font-size:12.5px;margin-left:8px">${esc(myOrders[0].created_at.slice(0, 10))}</span>
+      <div class="bento-grid">
+        <div class="acc-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <h3 style="font-family:var(--font-display);font-size:22px;text-transform:uppercase">Latest Order</h3>
+            <button class="btn-outline btn-sm" id="goOrdersBtn">View All Orders</button>
+          </div>
+          ${myOrders[0] ? `
+            <div class="order-card-head">
+              <div>
+                <strong class="gold-text">${esc(myOrders[0].order_number)}</strong>
+                <span style="color:var(--text-muted);font-size:12.5px;margin-left:8px">${esc(myOrders[0].created_at.slice(0, 10))}</span>
+              </div>
+              <span class="prod-badge">${esc(myOrders[0].status)}</span>
             </div>
-            <span class="prod-badge">${esc(myOrders[0].status)}</span>
+            ${renderStatusTimeline(myOrders[0].status)}
+            <div style="display:flex;justify-content:space-between;font-size:13.5px">
+              <span style="color:var(--text-muted)">${myOrders[0].items.length} item(s) • ${esc(myOrders[0].payment_method)}</span>
+              <strong>${formatMoney(myOrders[0].total)}</strong>
+            </div>
+          ` : '<p style="color:var(--text-muted)">No orders yet. Explore our latest tees & jerseys!</p>'}
+        </div>
+
+        <div class="acc-card" style="display:flex;flex-direction:column;gap:12px">
+          <h3 style="font-family:var(--font-display);font-size:22px;text-transform:uppercase">Quick Actions</h3>
+          <button class="btn-gold btn-block" id="qaShopBtn">Explore New Drops</button>
+          <button class="btn-outline btn-block" id="qaWishBtn">View Wishlist (${savedCount})</button>
+          <button class="btn-outline btn-block" id="qaAddrBtn">Manage Addresses</button>
+          <button class="btn-outline btn-block" id="qaProfBtn">Edit Profile & Password</button>
+          <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-muted)">
+            Active orders: <strong class="gold-text">${activeOrders}</strong> • Lifetime spend: <strong>${formatMoney(totalSpent)}</strong>
           </div>
-          ${renderStatusTimeline(myOrders[0].status)}
-          <div style="display:flex;justify-content:space-between;font-size:13.5px">
-            <span style="color:var(--text-muted)">${myOrders[0].items.length} item(s) • ${esc(myOrders[0].payment_method)}</span>
-            <strong>${formatMoney(myOrders[0].total)}</strong>
-          </div>
-        ` : '<p style="color:var(--text-muted)">No orders yet. Explore our latest tees & jerseys!</p>'}
+        </div>
       </div>
     `;
     $('goOrdersBtn')?.addEventListener('click', () => renderTab('orders'));
+    $('qaShopBtn')?.addEventListener('click', () => { window.location.href = './index.html#catalog'; });
+    $('qaWishBtn')?.addEventListener('click', () => renderTab('wishlist'));
+    $('qaAddrBtn')?.addEventListener('click', () => renderTab('addresses'));
+    $('qaProfBtn')?.addEventListener('click', () => renderTab('profile'));
     return;
   }
 

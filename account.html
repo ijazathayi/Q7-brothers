@@ -96,26 +96,33 @@
     </section>
 
     <!-- Authenticated Account Dashboard -->
-    <section id="dashboardSection" class="acc-layout hidden">
-      <aside class="acc-sidebar">
-        <div class="acc-user-box">
-          <div class="acc-avatar" id="userAvatar">Q</div>
+    <section id="dashboardSection" class="acc-shell hidden">
+      <div class="acc-hero">
+        <div class="acc-hero-left">
+          <div class="acc-avatar-lg" id="userAvatar">Q</div>
           <div>
-            <strong id="sidebarUserName">Customer</strong>
-            <span id="sidebarUserEmail">email@example.com</span>
+            <span class="acc-member-pill">✦ Q7 MEMBER</span>
+            <h1 id="sidebarUserName">Customer</h1>
+            <p id="sidebarUserEmail">email@example.com</p>
           </div>
         </div>
+        <div class="acc-hero-right">
+          <div class="acc-hero-stats">
+            <div class="mini-stat"><strong id="heroOrderCount">0</strong><span>Orders</span></div>
+            <div class="mini-stat"><strong id="heroWishCount">0</strong><span>Wishlist</span></div>
+            <div class="mini-stat"><strong id="heroSpent">₹0</strong><span>Spent</span></div>
+          </div>
+          <button class="btn-outline btn-sm" id="accLogoutBtn">Sign Out</button>
+        </div>
+      </div>
 
-        <nav class="acc-nav">
-          <button class="acc-nav-btn active" data-tab="overview">🏠 Overview</button>
-          <button class="acc-nav-btn" data-tab="orders">📦 My Orders</button>
-          <button class="acc-nav-btn" data-tab="wishlist">❤️ Wishlist</button>
-          <button class="acc-nav-btn" data-tab="addresses">📍 Saved Addresses</button>
-          <button class="acc-nav-btn" data-tab="profile">👤 Profile & Security</button>
-        </nav>
-
-        <button class="btn-outline btn-block btn-sm" id="accLogoutBtn" style="margin-top:16px">Sign Out</button>
-      </aside>
+      <nav class="acc-tabbar" aria-label="Account navigation">
+        <button class="acc-nav-btn active" data-tab="overview">🏠 Overview</button>
+        <button class="acc-nav-btn" data-tab="orders">📦 My Orders</button>
+        <button class="acc-nav-btn" data-tab="wishlist">❤️ Wishlist</button>
+        <button class="acc-nav-btn" data-tab="addresses">📍 Saved Addresses</button>
+        <button class="acc-nav-btn" data-tab="profile">👤 Profile & Security</button>
+      </nav>
 
       <div class="acc-content" id="accContent"></div>
     </section>
