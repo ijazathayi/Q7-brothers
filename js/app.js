@@ -435,6 +435,15 @@ function renderProducts() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = Number(btn.dataset.wish);
+      if (!isSignedIn()) {
+        promptSignIn('Sign in to your account to save items to your wishlist.', () => {
+          const nowWished = toggleWishlist(id);
+          renderWishlistBadge();
+          renderProducts();
+          toast(nowWished ? 'Saved to wishlist' : 'Removed from wishlist', 'success');
+        });
+        return;
+      }
       const nowWished = toggleWishlist(id);
       renderWishlistBadge();
       renderProducts();
@@ -626,12 +635,13 @@ async function openProductModal(productId) {
           `).join('') : '<p style="color:var(--text-muted);font-size:13px">Be the first to review this piece!</p>'}
         </div>
 
+        ${state.user ? `
         <form id="reviewForm" class="stack-form" style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
           <strong style="font-size:13px">Write a Review</strong>
           <div class="form-grid-2">
             <div class="form-group">
               <label>Your Name</label>
-              <input type="text" id="revName" value="${esc(state.user ? state.user.name : '')}" required />
+              <input type="text" id="revName" value="${esc(state.user.name || '')}" required />
             </div>
             <div class="form-group">
               <label>Rating</label>
@@ -654,6 +664,13 @@ async function openProductModal(productId) {
           </div>
           <button type="submit" class="btn-outline btn-sm">Submit Review</button>
         </form>
+        ` : `
+        <div style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
+          <strong style="font-size:13px">Write a Review</strong>
+          <p style="color:var(--text-muted);font-size:13px;margin:6px 0 10px">Sign in to your Q7 Brothers account to share your review.</p>
+          <button type="button" class="btn-outline btn-sm" id="reviewSignInBtn">Sign In to Write a Review</button>
+        </div>
+        `}
       </div>
     `;
 
@@ -698,6 +715,10 @@ async function openProductModal(productId) {
       openCart();
     });
 
+    $('reviewSignInBtn')?.addEventListener('click', () => {
+      promptSignIn('Sign in to your account to write a review.', () => openProductModal(p.id));
+    });
+
     $('reviewForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -723,6 +744,10 @@ async function openProductModal(productId) {
 
 function openCheckoutModal() {
   if (state.cart.length === 0) return;
+  if (!isSignedIn()) {
+    promptSignIn('Sign in to your account to place your order.', () => openCheckoutModal());
+    return;
+  }
   closeCart();
   const totals = getCartTotals();
   const body = $('checkoutModalBody');
@@ -743,8 +768,8 @@ function openCheckoutModal() {
         </div>
       </div>
       <div class="form-group">
-        <label>Email Address *</label>
-        <input type="email" id="coEmail" value="${esc(u?.email || '')}" placeholder="you@example.com" required />
+        <label>Email Address (account email) *</label>
+        <input type="email" id="coEmail" value="${esc(u?.email || '')}" readonly style="opacity:.7" required />
       </div>
       <div class="form-group">
         <label>Delivery Address *</label>
@@ -861,6 +886,46 @@ function openCheckoutModal() {
 
 // ==================== ACCOUNT & WISHLIST ====================
 
+let afterLoginAction = null;
+
+function isSignedIn() {
+  return Boolean(state.user && getAuthToken());
+}
+
+// Ask a guest to sign in, then run `onSignedIn` after a successful login or sign-up.
+function promptSignIn(message, onSignedIn = null) {
+  afterLoginAction = onSignedIn;
+  closeCart();
+  closeModal('productModal');
+  closeModal('wishlistModal');
+  closeModal('checkoutModal');
+  openModal('accountModal');
+  renderAuthForm($('accountModalBody'), 'login', message);
+}
+
+function finishSignedIn(user) {
+  state.user = user;
+  const next = afterLoginAction;
+  afterLoginAction = null;
+  closeModal('accountModal');
+  if (next) next();
+  else openAccountModal();
+}
+
+async function applyCouponCode(code) {
+  try {
+    const { subtotal } = getCartTotals();
+    const res = await api.validateCoupon(code, subtotal);
+    state.coupon = res.coupon;
+    state.couponDiscount = res.discount;
+    $('couponInput').value = '';
+    renderCart();
+    toast(`Promo code ${res.coupon.code} applied!`, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 async function openAccountModal() {
   const body = $('accountModalBody');
   openModal('accountModal');
@@ -915,9 +980,10 @@ async function openAccountModal() {
   }
 }
 
-function renderAuthForm(body, mode) {
+function renderAuthForm(body, mode, notice = '') {
   body.innerHTML = `
     <h2 class="modal-title">Q7 Account</h2>
+    ${notice ? `<p style="margin-bottom:14px;padding:10px 12px;border-radius:10px;background:rgba(212,175,55,.12);border:1px solid rgba(212,175,55,.35);color:var(--gold-bright);font-size:13px">${esc(notice)}</p>` : ''}
     <div class="tab-row">
       <button class="tab-btn ${mode === 'login' ? 'active' : ''}" id="tabLogin">Sign In</button>
       <button class="tab-btn ${mode === 'register' ? 'active' : ''}" id="tabReg">Create Account</button>
@@ -927,30 +993,28 @@ function renderAuthForm(body, mode) {
         <div class="form-group"><label>Email</label><input type="email" id="authEmail" required /></div>
         <div class="form-group"><label>Password</label><input type="password" id="authPass" required /></div>
         <button type="submit" class="btn-gold btn-block">Sign In</button>
-        <p style="font-size:12px;color:var(--text-muted);text-align:center">Demo customer: <code>arjun@example.com</code> / <code>Customer@123</code></p>
       </form>
     ` : `
       <form id="regForm" class="stack-form">
         <div class="form-group"><label>Full Name</label><input type="text" id="regName" required /></div>
         <div class="form-group"><label>Email</label><input type="email" id="regEmail" required /></div>
-        <div class="form-group"><label>Phone</label><input type="tel" id="regPhone" /></div>
+        <div class="form-group"><label>Mobile Number (unique ID)</label><input type="tel" id="regPhone" placeholder="+91 98765 43210" required /></div>
         <div class="form-group"><label>Password (min 6 chars)</label><input type="password" id="regPass" minlength="6" required /></div>
         <button type="submit" class="btn-gold btn-block">Create Account</button>
       </form>
     `}
   `;
 
-  $('tabLogin').addEventListener('click', () => renderAuthForm(body, 'login'));
-  $('tabReg').addEventListener('click', () => renderAuthForm(body, 'register'));
+  $('tabLogin').addEventListener('click', () => renderAuthForm(body, 'login', notice));
+  $('tabReg').addEventListener('click', () => renderAuthForm(body, 'register', notice));
 
   $('loginForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const { token, user } = await api.login({ email: $('authEmail').value.trim(), password: $('authPass').value });
-      setAuthToken(token);
-      state.user = user;
+      const { token, refresh_token, user } = await api.login({ email: $('authEmail').value.trim(), password: $('authPass').value });
+      setAuthToken(token, refresh_token);
       toast(`Welcome back, ${user.name}!`, 'success');
-      openAccountModal();
+      finishSignedIn(user);
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -959,16 +1023,20 @@ function renderAuthForm(body, mode) {
   $('regForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const { token, user } = await api.register({
+      const res = await api.register({
         name: $('regName').value.trim(),
         email: $('regEmail').value.trim(),
         phone: $('regPhone').value.trim(),
         password: $('regPass').value
       });
-      setAuthToken(token);
-      state.user = user;
+      if (!res.token) {
+        toast(res.message || 'Check your email to confirm your account, then sign in.', 'success');
+        renderAuthForm(body, 'login', res.message || 'Check your email to confirm your account, then sign in.');
+        return;
+      }
+      setAuthToken(res.token, res.refresh_token);
       toast('Account created! Welcome to Q7 Brothers.', 'success');
-      openAccountModal();
+      finishSignedIn(res.user);
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -1039,7 +1107,13 @@ function wireEvents() {
   $('closeCartBtn').addEventListener('click', closeCart);
   $('cartBackdrop').addEventListener('click', closeCart);
   $('checkoutBtn').addEventListener('click', openCheckoutModal);
-  $('wishlistBtn').addEventListener('click', openWishlistModal);
+  $('wishlistBtn').addEventListener('click', () => {
+    if (!isSignedIn()) {
+      promptSignIn('Sign in to your account to view and manage your wishlist.');
+      return;
+    }
+    openWishlistModal();
+  });
   $('accountBtn').addEventListener('click', () => {
     window.location.href = './account.html';
   });
@@ -1127,17 +1201,15 @@ function wireEvents() {
     e.preventDefault();
     const code = $('couponInput').value.trim();
     if (!code) return;
-    try {
-      const { subtotal } = getCartTotals();
-      const res = await api.validateCoupon(code, subtotal);
-      state.coupon = res.coupon;
-      state.couponDiscount = res.discount;
-      $('couponInput').value = '';
-      renderCart();
-      toast(`Promo code ${res.coupon.code} applied!`, 'success');
-    } catch (err) {
-      toast(err.message, 'error');
+    if (!isSignedIn()) {
+      promptSignIn('Sign in to your account to apply a redeem code.', () => {
+        openCart();
+        $('couponInput').value = code;
+        applyCouponCode(code);
+      });
+      return;
     }
+    applyCouponCode(code);
   });
 
   $('removeCouponBtn').addEventListener('click', () => {

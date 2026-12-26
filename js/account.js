@@ -273,7 +273,7 @@ function renderTab(tab) {
         <form id="profileForm" class="stack-form">
           <div class="form-grid-2">
             <div class="form-group"><label>Full Name</label><input id="profName" value="${esc(currentUser.name)}" required /></div>
-            <div class="form-group"><label>Phone Number</label><input id="profPhone" value="${esc(currentUser.phone || '')}" /></div>
+            <div class="form-group"><label>Mobile Number (unique ID)</label><input type="tel" id="profPhone" value="${esc(currentUser.phone || '')}" placeholder="+91 98765 43210" required /></div>
           </div>
           <div class="form-group"><label>Email Address</label><input value="${esc(currentUser.email)}" disabled style="opacity:.65" /></div>
           <button type="submit" class="btn-gold">Save Profile Changes</button>
@@ -336,11 +336,11 @@ function wireEvents() {
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const { token, user } = await api.login({
+      const { token, refresh_token, user } = await api.login({
         email: $('loginEmail').value.trim(),
         password: $('loginPass').value
       });
-      setAuthToken(token);
+      setAuthToken(token, refresh_token);
       currentUser = user;
       await loadUserData();
       showDashboard();
@@ -353,14 +353,20 @@ function wireEvents() {
   $('registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const { token, user } = await api.register({
+      const res = await api.register({
         name: $('regName').value.trim(),
         email: $('regEmail').value.trim(),
         phone: $('regPhone').value.trim(),
         password: $('regPass').value
       });
-      setAuthToken(token);
-      currentUser = user;
+      if (!res.token) {
+        $('registerForm').reset();
+        $('tabLoginBtn').click();
+        toast(res.message || 'Check your email to confirm your account, then sign in.', 'success');
+        return;
+      }
+      setAuthToken(res.token, res.refresh_token);
+      currentUser = res.user;
       await loadUserData();
       showDashboard();
       toast('Account created! Welcome to Q7 Brothers.', 'success');
