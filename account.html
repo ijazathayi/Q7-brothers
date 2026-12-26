@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Account — Q7 Brothers</title>
+  <link rel="icon" type="image/png" href="./assets/q7-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/account.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./index.html" class="brand-lockup">
+        <img src="./assets/q7-logo.png" alt="Q7 Brothers" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-name">Q7 Brothers</span>
+          <span class="brand-sub">MY ACCOUNT</span>
+        </div>
+      </a>
+      <nav class="main-nav">
+        <a href="./index.html" class="nav-link">Home</a>
+        <a href="./index.html#categories" class="nav-link">Collections</a>
+        <a href="./index.html#catalog" class="nav-link">Shop All</a>
+        <a href="./account.html" class="nav-link active">My Account</a>
+      </nav>
+      <div class="header-actions">
+        <a href="./index.html#catalog" class="btn-outline btn-sm">← Continue Shopping</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container account-page">
+    <!-- Loading State -->
+    <div id="accountLoading" class="acc-card" style="text-align:center;padding:60px 20px">
+      <p style="color:var(--text-muted)">Loading your Q7 Brothers account...</p>
+    </div>
+
+    <!-- Guest Auth Screen -->
+    <section id="authSection" class="auth-layout hidden">
+      <div class="auth-showcase">
+        <img src="./assets/q7-logo.png" alt="Q7 Brothers" class="auth-logo" />
+        <h1>Welcome to the <span class="gold-text">Q7 Brotherhood</span></h1>
+        <p>Sign in or create your account for a seamless real-time shopping experience.</p>
+        <ul class="auth-perks">
+          <li>✓ Live order tracking from studio to doorstep</li>
+          <li>✓ Faster checkout with saved shipping addresses</li>
+          <li>✓ Manage your wishlist & favorite drops</li>
+          <li>✓ Access exclusive member promo codes</li>
+        </ul>
+      </div>
+
+      <div class="acc-card auth-card">
+        <div class="tab-row">
+          <button type="button" class="tab-btn active" id="tabLoginBtn">Sign In</button>
+          <button type="button" class="tab-btn" id="tabRegisterBtn">Create Account</button>
+        </div>
+
+        <form id="loginForm" class="stack-form">
+          <div class="form-group">
+            <label for="loginEmail">Email Address</label>
+            <input type="email" id="loginEmail" placeholder="you@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="loginPass">Password</label>
+            <input type="password" id="loginPass" placeholder="Enter password" required />
+          </div>
+          <button type="submit" class="btn-gold btn-block">Sign In to Account</button>
+          <p class="demo-hint">Demo customer: <code>arjun@example.com</code> / <code>Customer@123</code></p>
+        </form>
+
+        <form id="registerForm" class="stack-form hidden">
+          <div class="form-group">
+            <label for="regName">Full Name</label>
+            <input type="text" id="regName" placeholder="Your full name" required />
+          </div>
+          <div class="form-group">
+            <label for="regEmail">Email Address</label>
+            <input type="email" id="regEmail" placeholder="you@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="regPhone">Phone Number</label>
+            <input type="tel" id="regPhone" placeholder="+91 98765 43210" />
+          </div>
+          <div class="form-group">
+            <label for="regPass">Password (min 6 characters)</label>
+            <input type="password" id="regPass" minlength="6" placeholder="Create password" required />
+          </div>
+          <button type="submit" class="btn-gold btn-block">Create Q7 Account</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Authenticated Account Dashboard -->
+    <section id="dashboardSection" class="acc-layout hidden">
+      <aside class="acc-sidebar">
+        <div class="acc-user-box">
+          <div class="acc-avatar" id="userAvatar">Q</div>
+          <div>
+            <strong id="sidebarUserName">Customer</strong>
+            <span id="sidebarUserEmail">email@example.com</span>
+          </div>
+        </div>
+
+        <nav class="acc-nav">
+          <button class="acc-nav-btn active" data-tab="overview">🏠 Overview</button>
+          <button class="acc-nav-btn" data-tab="orders">📦 My Orders</button>
+          <button class="acc-nav-btn" data-tab="wishlist">❤️ Wishlist</button>
+          <button class="acc-nav-btn" data-tab="addresses">📍 Saved Addresses</button>
+          <button class="acc-nav-btn" data-tab="profile">👤 Profile & Security</button>
+        </nav>
+
+        <button class="btn-outline btn-block btn-sm" id="accLogoutBtn" style="margin-top:16px">Sign Out</button>
+      </aside>
+
+      <div class="acc-content" id="accContent"></div>
+    </section>
+  </main>
+
+  <div id="toastStack" class="toast-stack"></div>
+  <script type="module" src="./js/account.js"></script>
+</body>
+</html>

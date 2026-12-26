@@ -72,7 +72,15 @@ export const api = {
   }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   me: () => request('/api/auth/me'),
-  getMyOrders: () => request('/api/account/orders')
+  getMyOrders: () => request('/api/account/orders'),
+  updateProfile: (payload) => request('/api/account/profile', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  }),
+  changePassword: (payload) => request('/api/account/password', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
 };
 
 // Subscribe to live database change notifications from the Backend API (SSE).

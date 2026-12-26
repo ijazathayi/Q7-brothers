@@ -1040,7 +1040,9 @@ function wireEvents() {
   $('cartBackdrop').addEventListener('click', closeCart);
   $('checkoutBtn').addEventListener('click', openCheckoutModal);
   $('wishlistBtn').addEventListener('click', openWishlistModal);
-  $('accountBtn').addEventListener('click', openAccountModal);
+  $('accountBtn').addEventListener('click', () => {
+    window.location.href = './account.html';
+  });
 
   $('sizeGuideBtn').addEventListener('click', () => openModal('sizeGuideModal'));
   $('footerSizeGuideBtn').addEventListener('click', (e) => { e.preventDefault(); openModal('sizeGuideModal'); });
