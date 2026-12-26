@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q7 Brothers — Premium T-Shirts & Exclusive Jerseys</title>
+  <link rel="icon" type="image/png" href="./assets/q7-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Maintenance Banner (controlled by DB setting) -->
+  <div id="maintenanceOverlay" class="maintenance-overlay hidden">
+    <div class="maintenance-card">
+      <img src="./assets/q7-logo.png" alt="Q7 Brothers" class="maintenance-logo" />
+      <h1>We'll Be Right Back</h1>
+      <p>Q7 Brothers is currently refreshing our drop. Check back shortly for fresh styles.</p>
+    </div>
+  </div>
+
+  <!-- Top Announcement Bar (live from DB) -->
+  <div id="announcementBar" class="announcement-bar">
+    <span id="announcementText">FREE SHIPPING ON ORDERS ABOVE ₹1,499 • USE CODE Q7FIRST FOR 15% OFF</span>
+  </div>
+
+  <!-- Sticky Header -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a href="#top" class="brand-lockup" id="brandLogoLink">
+        <img src="./assets/q7-logo.png" alt="Q7 Brothers" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-name" id="headerBrandName">Q7 Brothers</span>
+          <span class="brand-sub" id="headerBrandSub">T-SHIRTS • JERSEYS</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary navigation">
+        <a href="#top" class="nav-link active">Home</a>
+        <a href="#categories" class="nav-link">Collections</a>
+        <a href="#catalog" class="nav-link" data-nav-cat="t-shirts">T-Shirts</a>
+        <a href="#catalog" class="nav-link" data-nav-cat="jerseys">Jerseys</a>
+        <a href="#about" class="nav-link">About</a>
+        <a href="#track" class="nav-link" id="navTrackBtn">Track Order</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="live-pill" id="livePill" title="Live database sync status">
+          <span class="live-dot"></span>
+          <span class="live-label">LIVE</span>
+        </div>
+
+        <div class="search-inline">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="headerSearch" placeholder="Search tees, jerseys..." aria-label="Search products" />
+        </div>
+
+        <button class="icon-btn" id="wishlistBtn" title="Wishlist" aria-label="Open wishlist">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span class="badge-count hidden" id="wishlistCount">0</span>
+        </button>
+
+        <button class="icon-btn" id="accountBtn" title="Account" aria-label="Open account">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+
+        <button class="icon-btn cart-trigger" id="cartBtn" title="Shopping Cart" aria-label="Open cart">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span class="badge-count gold" id="cartCount">0</span>
+        </button>
+
+        <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Drawer -->
+    <div id="mobileNav" class="mobile-nav hidden">
+      <a href="#top" class="mobile-link">Home</a>
+      <a href="#categories" class="mobile-link">Collections</a>
+      <a href="#catalog" class="mobile-link" data-nav-cat="t-shirts">T-Shirts</a>
+      <a href="#catalog" class="mobile-link" data-nav-cat="jerseys">Jerseys</a>
+      <a href="#about" class="mobile-link">About</a>
+      <a href="#track" class="mobile-link" id="mobileTrackBtn">Track Order</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Dynamic Hero Banner Carousel (driven by DB banners table) -->
+    <section class="hero-section">
+      <div id="heroSlides" class="hero-slides"></div>
+      <div class="hero-controls">
+        <div id="heroDots" class="hero-dots"></div>
+      </div>
+    </section>
+
+    <!-- Trust / USP Strip (driven by DB storefront_settings) -->
+    <section class="usp-section">
+      <div class="container">
+        <div id="uspGrid" class="usp-grid"></div>
+      </div>
+    </section>
+
+    <!-- Active Promotions Strip (driven by DB coupons table) -->
+    <section id="promoStripSection" class="promo-strip-section hidden">
+      <div class="container">
+        <div id="promoStrip" class="promo-strip"></div>
+      </div>
+    </section>
+
+    <!-- Categories Section (driven by DB categories table) -->
+    <section id="categories" class="section-block">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">CURATED DROPS</span>
+            <h2 class="section-title">Shop by Category</h2>
+          </div>
+          <a href="#catalog" class="link-gold" id="viewAllCats">View All Products →</a>
+        </div>
+        <div id="categoriesGrid" class="categories-grid"></div>
+      </div>
+    </section>
+
+    <!-- Product Catalog Section (driven by DB products table) -->
+    <section id="catalog" class="section-block catalog-section">
+      <div class="container">
+        <div class="section-head catalog-head">
+          <div>
+            <span class="eyebrow">REAL-TIME INVENTORY</span>
+            <h2 class="section-title">The Q7 Collection</h2>
+            <p class="section-subtitle" id="catalogCountText">Loading products from database...</p>
+          </div>
+          <div class="catalog-toolbar">
+            <select id="sortSelect" class="control-select" aria-label="Sort products">
+              <option value="featured">Sort: Featured</option>
+              <option value="newest">Sort: Newest Drops</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="rating">Top Rated</option>
+            </select>
+            <select id="sizeFilter" class="control-select" aria-label="Filter by size">
+              <option value="ALL">All Sizes</option>
+              <option value="XS">Size XS</option>
+              <option value="S">Size S</option>
+              <option value="M">Size M</option>
+              <option value="L">Size L</option>
+              <option value="XL">Size XL</option>
+              <option value="XXL">Size XXL</option>
+            </select>
+            <button class="btn-outline btn-sm" id="sizeGuideBtn">Size Guide</button>
+          </div>
+        </div>
+
+        <!-- Category Filter Pills -->
+        <div id="categoryPills" class="category-pills"></div>
+
+        <!-- Product Grid -->
+        <div id="productGrid" class="product-grid"></div>
+        <div id="emptyCatalog" class="empty-state hidden">
+          <h3>No products match your filter</h3>
+          <p>Try clearing your search or selecting another category.</p>
+          <button class="btn-gold" id="resetFiltersBtn">Reset Filters</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Brand Story / About Section (driven by DB storefront_settings) -->
+    <section id="about" class="section-block about-section">
+      <div class="container about-grid">
+        <div class="about-media">
+          <div class="about-collage">
+            <img src="http://localhost:4000/uploads/prod-obsidian-tee.jpg" alt="Q7 Crown Obsidian Tee" class="about-image about-img-main" id="aboutShowcaseImg1" />
+            <img src="http://localhost:4000/uploads/prod-striker-jersey.jpg" alt="Q7 Striker Monochromatic Jersey" class="about-image about-img-sub" id="aboutShowcaseImg2" />
+          </div>
+        </div>
+        <div class="about-content">
+          <span class="eyebrow">THE Q7 BROTHERHOOD</span>
+          <h2 class="section-title" id="aboutHeading">Built for Brothers Who Lead</h2>
+          <p class="about-copy" id="aboutText">Q7 Brothers blends luxury heavyweight cotton, precision embroidery, and street-born jersey design into pieces that command presence.</p>
+          <div class="about-stats">
+            <div class="stat-box">
+              <span class="stat-num">240+</span>
+              <span class="stat-label">GSM Cotton</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num">4.9★</span>
+              <span class="stat-label">Customer Rating</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num">24h</span>
+              <span class="stat-label">Fast Dispatch</span>
+            </div>
+          </div>
+          <div class="about-actions">
+            <a href="#catalog" class="btn-gold">Explore Collection</a>
+            <a href="https://instagram.com/q7_brothers" target="_blank" rel="noopener" class="btn-outline" id="aboutInstaLink">Follow @q7_brothers</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Newsletter Section -->
+    <section class="newsletter-section">
+      <div class="container newsletter-inner">
+        <div>
+          <span class="eyebrow">EARLY ACCESS</span>
+          <h2>Join the Q7 Inner Circle</h2>
+          <p>Be the first to know about limited jersey drops, restocks, and exclusive member codes.</p>
+        </div>
+        <form id="newsletterForm" class="newsletter-form">
+          <input type="email" id="newsletterEmail" placeholder="Enter your email address" required />
+          <button type="submit" class="btn-gold">Join Now</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer (driven by DB storefront_settings) -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <div class="brand-lockup">
+          <img src="./assets/q7-logo.png" alt="Q7 Brothers" class="brand-logo" />
+          <div>
+            <span class="brand-name" id="footerBrandName">Q7 Brothers</span>
+            <span class="brand-sub" id="footerTagline">Wear Your Attitude</span>
+          </div>
+        </div>
+        <p class="footer-desc">Premium heavyweight T-Shirts & Exclusive Jerseys crafted for bold everyday presence.</p>
+        <a href="https://instagram.com/q7_brothers" target="_blank" rel="noopener" class="insta-badge" id="footerInsta">@q7_brothers</a>
+      </div>
+
+      <div>
+        <h4>Shop</h4>
+        <ul class="footer-links">
+          <li><a href="#catalog">All Products</a></li>
+          <li><a href="#catalog" data-nav-cat="t-shirts">Premium T-Shirts</a></li>
+          <li><a href="#catalog" data-nav-cat="jerseys">Exclusive Jerseys</a></li>
+          <li><a href="#catalog" data-nav-cat="oversized">Oversized Drops</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>Customer Care</h4>
+        <ul class="footer-links">
+          <li><a href="#track" id="footerTrackBtn">Track Your Order</a></li>
+          <li><a href="#size-guide" id="footerSizeGuideBtn">Size Guide</a></li>
+          <li><a href="#about">About Q7 Brothers</a></li>
+          <li><a href="#top">Shipping & Returns</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>Contact</h4>
+        <ul class="footer-contact">
+          <li id="footerEmail">orders@q7brothers.com</li>
+          <li id="footerPhone">+91 98765 43210</li>
+          <li id="footerAddress">MG Road, Bengaluru, India</li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span id="footerCopy">© 2026 Q7 Brothers Apparel. All rights reserved.</span>
+      <span class="footer-note">Powered by Q7 Real-Time Database</span>
+    </div>
+  </footer>
+
+  <!-- Slide-Over Cart Drawer -->
+  <div id="cartBackdrop" class="backdrop hidden"></div>
+  <aside id="cartDrawer" class="drawer hidden" aria-label="Shopping Cart">
+    <div class="drawer-header">
+      <h3>Your Bag (<span id="drawerCartCount">0</span>)</h3>
+      <button class="close-btn" id="closeCartBtn" aria-label="Close cart">&times;</button>
+    </div>
+
+    <div class="shipping-progress" id="shippingProgress">
+      <p id="shippingProgressText">Add more for FREE shipping!</p>
+      <div class="progress-bar"><div class="progress-fill" id="shippingProgressFill"></div></div>
+    </div>
+
+    <div id="cartItems" class="drawer-body"></div>
+
+    <div class="drawer-footer">
+      <form id="couponForm" class="coupon-row">
+        <input type="text" id="couponInput" placeholder="Promo code (e.g. Q7FIRST)" />
+        <button type="submit" class="btn-outline btn-sm">Apply</button>
+      </form>
+      <div id="appliedCouponBadge" class="applied-coupon hidden">
+        <span id="appliedCouponText"></span>
+        <button type="button" id="removeCouponBtn">&times;</button>
+      </div>
+      <div class="totals-list">
+        <div class="total-row"><span>Subtotal</span><span id="cartSubtotal">₹0</span></div>
+        <div class="total-row hidden" id="cartDiscountRow"><span>Discount</span><span class="gold-text" id="cartDiscount">-₹0</span></div>
+        <div class="total-row"><span>Shipping</span><span id="cartShipping">₹0</span></div>
+        <div class="total-row hidden" id="cartTaxRow"><span>Tax</span><span id="cartTax">₹0</span></div>
+        <div class="total-row grand"><span>Total</span><span id="cartTotal">₹0</span></div>
+      </div>
+      <button class="btn-gold btn-block" id="checkoutBtn">Proceed to Checkout</button>
+    </div>
+  </aside>
+
+  <!-- Product Detail Modal -->
+  <div id="productModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-lg">
+      <button class="close-btn modal-close" data-close-modal="productModal">&times;</button>
+      <div id="productModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Checkout Modal -->
+  <div id="checkoutModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md">
+      <button class="close-btn modal-close" data-close-modal="checkoutModal">&times;</button>
+      <div id="checkoutModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Customer Account Modal -->
+  <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md">
+      <button class="close-btn modal-close" data-close-modal="accountModal">&times;</button>
+      <div id="accountModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Wishlist Modal -->
+  <div id="wishlistModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md">
+      <button class="close-btn modal-close" data-close-modal="wishlistModal">&times;</button>
+      <h2 class="modal-title">Your Wishlist</h2>
+      <div id="wishlistModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Order Tracker Modal -->
+  <div id="trackModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md">
+      <button class="close-btn modal-close" data-close-modal="trackModal">&times;</button>
+      <h2 class="modal-title">Track Your Order</h2>
+      <p class="modal-subtitle">Enter your Q7 order number and checkout email for live status updates.</p>
+      <form id="trackOrderForm" class="stack-form">
+        <div class="form-group">
+          <label for="trackOrderNumber">Order Number</label>
+          <input type="text" id="trackOrderNumber" placeholder="e.g. Q7-100245" required />
+        </div>
+        <div class="form-group">
+          <label for="trackOrderEmail">Email Address</label>
+          <input type="email" id="trackOrderEmail" placeholder="you@example.com" required />
+        </div>
+        <button type="submit" class="btn-gold btn-block">Check Live Status</button>
+      </form>
+      <div id="trackOrderResult" class="track-result hidden"></div>
+    </div>
+  </div>
+
+  <!-- Size Guide Modal -->
+  <div id="sizeGuideModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md">
+      <button class="close-btn modal-close" data-close-modal="sizeGuideModal">&times;</button>
+      <h2 class="modal-title">Q7 Size Guide (Inches)</h2>
+      <p class="modal-subtitle">Measured flat across the garment. For oversized fits, choose your true size.</p>
+      <div class="table-wrap">
+        <table class="size-table">
+          <thead>
+            <tr><th>Size</th><th>Chest</th><th>Length</th><th>Shoulder</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>XS</td><td>38"</td><td>26.5"</td><td>17.5"</td></tr>
+            <tr><td>S</td><td>40"</td><td>27.5"</td><td>18.5"</td></tr>
+            <tr><td>M</td><td>42"</td><td>28.5"</td><td>19.5"</td></tr>
+            <tr><td>L</td><td>44"</td><td>29.5"</td><td>20.5"</td></tr>
+            <tr><td>XL</td><td>46"</td><td>30.5"</td><td>21.5"</td></tr>
+            <tr><td>XXL</td><td>48"</td><td>31.5"</td><td>22.5"</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

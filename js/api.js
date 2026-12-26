@@ -1,0 +1,118 @@
+import { API_BASE_URL } from './config.js';
+
+const TOKEN_KEY = 'q7_customer_token';
+
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+export function setAuthToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request(path, options = {}) {
+  const token = getAuthToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {})
+  };
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  getStorefront: () => request('/api/storefront'),
+  getProducts: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    }
+    const q = qs.toString();
+    return request(`/api/products${q ? `?${q}` : ''}`);
+  },
+  getProduct: (idOrSlug) => request(`/api/products/${encodeURIComponent(idOrSlug)}`),
+  submitReview: (productId, payload) => request(`/api/products/${productId}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  validateCoupon: (code, subtotal) => request('/api/coupons/validate', {
+    method: 'POST',
+    body: JSON.stringify({ code, subtotal })
+  }),
+  placeOrder: (payload) => request('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  trackOrder: (orderNumber, email) => {
+    const qs = new URLSearchParams({ order_number: orderNumber, email });
+    return request(`/api/orders/track?${qs.toString()}`);
+  },
+  subscribe: (email) => request('/api/subscribers', {
+    method: 'POST',
+    body: JSON.stringify({ email })
+  }),
+  register: (payload) => request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  login: (payload) => request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  me: () => request('/api/auth/me'),
+  getMyOrders: () => request('/api/account/orders')
+};
+
+// Subscribe to live database change notifications from the Backend API (SSE).
+// Whenever the backend commits a DB change (e.g., officer updates a product/banner in back office),
+// the backend broadcasts the event and the storefront re-fetches fresh data from the backend DB.
+export function subscribeLiveSync(onEvent, onStatusChange) {
+  let es = null;
+  let retryTimer = null;
+
+  function connect() {
+    if (retryTimer) clearTimeout(retryTimer);
+    try {
+      es = new EventSource(`${API_BASE_URL}/api/events`);
+      es.onopen = () => {
+        if (onStatusChange) onStatusChange(true);
+      };
+      es.onmessage = (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          if (payload.type === 'db_change' && onEvent) {
+            onEvent(payload);
+          }
+        } catch {
+          // ignore malformed heartbeat
+        }
+      };
+      es.onerror = () => {
+        if (onStatusChange) onStatusChange(false);
+        es.close();
+        retryTimer = setTimeout(connect, 4000);
+      };
+    } catch {
+      if (onStatusChange) onStatusChange(false);
+      retryTimer = setTimeout(connect, 4000);
+    }
+  }
+
+  connect();
+  return () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    if (es) es.close();
+  };
+}

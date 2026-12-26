@@ -1,0 +1,1203 @@
+import { mediaUrl } from './config.js';
+import { api, getAuthToken, setAuthToken, subscribeLiveSync } from './api.js';
+import {
+  state,
+  formatMoney,
+  addToCart,
+  updateCartQty,
+  removeFromCart,
+  clearCart,
+  syncCartWithProducts,
+  toggleWishlist,
+  getCartTotals
+} from './store.js';
+
+const $ = (id) => document.getElementById(id);
+
+let heroTimer = null;
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function toast(msg, type = 'info') {
+  const stack = $('toastStack');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s';
+    setTimeout(() => el.remove(), 260);
+  }, 3200);
+}
+
+function openModal(id) {
+  $(id)?.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(id) {
+  $(id)?.classList.add('hidden');
+  const anyOpen = document.querySelector('.modal:not(.hidden)') || !$('cartDrawer').classList.contains('hidden');
+  if (!anyOpen) document.body.style.overflow = '';
+}
+
+function openCart() {
+  $('cartBackdrop').classList.remove('hidden');
+  $('cartDrawer').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  renderCart();
+}
+
+function closeCart() {
+  $('cartBackdrop').classList.add('hidden');
+  $('cartDrawer').classList.add('hidden');
+  const anyOpen = document.querySelector('.modal:not(.hidden)');
+  if (!anyOpen) document.body.style.overflow = '';
+}
+
+const USP_ICONS = {
+  truck: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  award: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>'
+};
+
+// ==================== DATA LOADING (STRICTLY FROM BACKEND DB) ====================
+
+async function loadStorefront() {
+  const data = await api.getStorefront();
+  state.settings = data.settings || {};
+  state.categories = data.categories || [];
+  state.banners = data.banners || [];
+  state.promotions = data.promotions || [];
+  applySettings();
+  renderHero();
+  renderUsp();
+  renderPromotions();
+  renderCategories();
+  renderCategoryPills();
+}
+
+function renderAboutShowcase() {
+  const img1 = $('aboutShowcaseImg1');
+  const img2 = $('aboutShowcaseImg2');
+  if (!img1 || !img2 || state.products.length === 0) return;
+  const first = state.products[0];
+  const second = state.products.find(p => p.id !== first.id && p.category_slug === 'jerseys') || state.products[1] || first;
+  img1.src = mediaUrl(first.image_url);
+  img1.alt = first.name;
+  img2.src = mediaUrl(second.image_url);
+  img2.alt = second.name;
+}
+
+async function loadProducts() {
+  const data = await api.getProducts();
+  state.products = data.products || [];
+  syncCartWithProducts(state.products);
+  applyFilters();
+  renderAboutShowcase();
+  renderCartBadge();
+}
+
+async function loadCurrentUser() {
+  if (!getAuthToken()) {
+    state.user = null;
+    return;
+  }
+  try {
+    const data = await api.me();
+    state.user = data.user || null;
+  } catch {
+    setAuthToken('');
+    state.user = null;
+  }
+}
+
+// ==================== RENDERERS ====================
+
+function applySettings() {
+  const s = state.settings;
+  document.title = `${s.brand_name || 'Q7 Brothers'} — ${s.tagline || 'Premium T-Shirts & Jerseys'}`;
+
+  $('headerBrandName').textContent = s.brand_name || 'Q7 Brothers';
+  $('headerBrandSub').textContent = s.sub_tagline || 'T-SHIRTS • JERSEYS';
+  $('footerBrandName').textContent = s.brand_name || 'Q7 Brothers';
+  $('footerTagline').textContent = s.tagline || 'Wear Your Attitude';
+  $('footerEmail').textContent = s.contact_email || 'orders@q7brothers.com';
+  $('footerPhone').textContent = s.contact_phone || '';
+  $('footerAddress').textContent = s.contact_address || '';
+  $('footerCopy').textContent = s.footer_text || '© 2026 Q7 Brothers Apparel.';
+  $('aboutHeading').textContent = s.about_heading || 'Built for Brothers Who Lead';
+  $('aboutText').textContent = s.about_text || '';
+
+  const instaHandle = s.instagram_handle || '@q7_brothers';
+  const instaUrl = s.instagram_url || 'https://instagram.com/q7_brothers';
+  $('footerInsta').textContent = instaHandle;
+  $('footerInsta').href = instaUrl;
+  $('aboutInstaLink').textContent = `Follow ${instaHandle}`;
+  $('aboutInstaLink').href = instaUrl;
+
+  if (s.announcement_enabled === false) {
+    $('announcementBar').classList.add('hidden');
+  } else {
+    $('announcementBar').classList.remove('hidden');
+    $('announcementText').textContent = s.announcement_text || '';
+  }
+
+  if (s.maintenance_mode === true) {
+    $('maintenanceOverlay').classList.remove('hidden');
+  } else {
+    $('maintenanceOverlay').classList.add('hidden');
+  }
+}
+
+function renderHero() {
+  const container = $('heroSlides');
+  const dots = $('heroDots');
+  const banners = state.banners.length > 0 ? state.banners : [{
+    title: state.settings.tagline || 'Wear Your Attitude',
+    subtitle: 'Premium heavyweight T-Shirts & Exclusive Jerseys.',
+    badge: 'Q7 BROTHERS',
+    cta_text: 'Shop Now',
+    cta_link: '#catalog',
+    image_url: '/uploads/prod-obsidian-tee.jpg'
+  }];
+
+  if (state.heroIndex >= banners.length) state.heroIndex = 0;
+
+  container.innerHTML = banners.map((b, i) => `
+    <div class="hero-slide ${i === state.heroIndex ? 'active' : ''}" data-slide-idx="${i}">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          ${b.badge ? `<span class="hero-badge">✦ ${esc(b.badge)}</span>` : ''}
+          <h1 class="hero-title">${esc(b.title)}</h1>
+          <p class="hero-subtitle">${esc(b.subtitle)}</p>
+          <div class="hero-cta-group">
+            <button class="btn-gold hero-cta-btn" data-link="${esc(b.cta_link || '#catalog')}">${esc(b.cta_text || 'Shop Now')}</button>
+            <a href="#categories" class="btn-outline">Explore Collections</a>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <div class="hero-image-frame">
+            <img src="${esc(mediaUrl(b.image_url))}" alt="${esc(b.title)}" />
+          </div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  dots.innerHTML = banners.length > 1
+    ? banners.map((_, i) => `<button class="hero-dot ${i === state.heroIndex ? 'active' : ''}" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join('')
+    : '';
+
+  container.querySelectorAll('.hero-cta-btn').forEach(btn => {
+    btn.addEventListener('click', () => handleBannerLink(btn.dataset.link));
+  });
+  dots.querySelectorAll('.hero-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+      state.heroIndex = Number(dot.dataset.dot);
+      renderHero();
+      restartHeroAuto();
+    });
+  });
+
+  restartHeroAuto();
+}
+
+function handleBannerLink(link) {
+  if (!link) return;
+  if (link.startsWith('#category:')) {
+    const slug = link.replace('#category:', '').trim();
+    state.activeCategory = slug;
+    renderCategoryPills();
+    applyFilters();
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  } else if (link.startsWith('#')) {
+    document.querySelector(link)?.scrollIntoView({ behavior: 'smooth' });
+  } else {
+    window.open(link, '_blank', 'noopener');
+  }
+}
+
+function restartHeroAuto() {
+  if (heroTimer) clearInterval(heroTimer);
+  if (state.banners.length <= 1) return;
+  heroTimer = setInterval(() => {
+    state.heroIndex = (state.heroIndex + 1) % state.banners.length;
+    document.querySelectorAll('.hero-slide').forEach((el, idx) => {
+      el.classList.toggle('active', idx === state.heroIndex);
+    });
+    document.querySelectorAll('.hero-dot').forEach((el, idx) => {
+      el.classList.toggle('active', idx === state.heroIndex);
+    });
+  }, 6000);
+}
+
+function renderUsp() {
+  const items = Array.isArray(state.settings.usp_items) ? state.settings.usp_items : [];
+  $('uspGrid').innerHTML = items.map(item => `
+    <div class="usp-card">
+      <div class="usp-icon">${USP_ICONS[item.icon] || USP_ICONS.award}</div>
+      <div>
+        <h4>${esc(item.title)}</h4>
+        <p>${esc(item.desc)}</p>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderPromotions() {
+  const sec = $('promoStripSection');
+  const strip = $('promoStrip');
+  if (!state.promotions.length) {
+    sec.classList.add('hidden');
+    return;
+  }
+  sec.classList.remove('hidden');
+  strip.innerHTML = state.promotions.slice(0, 3).map(c => {
+    const label = c.type === 'percent' ? `${c.value}% OFF` : `${formatMoney(c.value)} OFF`;
+    return `
+      <div class="promo-chip">
+        <span>🔥 <strong>${esc(label)}</strong> on orders above ${formatMoney(c.min_order)} — use</span>
+        <code class="copy-code" data-code="${esc(c.code)}" title="Click to copy">${esc(c.code)}</code>
+      </div>
+    `;
+  }).join('');
+
+  strip.querySelectorAll('.copy-code').forEach(el => {
+    el.addEventListener('click', () => {
+      navigator.clipboard?.writeText(el.dataset.code);
+      toast(`Promo code ${el.dataset.code} copied! Apply it in your bag.`, 'success');
+    });
+  });
+}
+
+function renderCategories() {
+  $('categoriesGrid').innerHTML = state.categories.map(cat => `
+    <article class="cat-card" data-cat-slug="${esc(cat.slug)}">
+      <img src="${esc(mediaUrl(cat.image_url))}" alt="${esc(cat.name)}" loading="lazy" />
+      <div class="cat-overlay">
+        <h3>${esc(cat.name)}</h3>
+        <span>${Number(cat.product_count || 0)} Items →</span>
+      </div>
+    </article>
+  `).join('');
+
+  $('categoriesGrid').querySelectorAll('.cat-card').forEach(card => {
+    card.addEventListener('click', () => {
+      state.activeCategory = card.dataset.catSlug;
+      renderCategoryPills();
+      applyFilters();
+      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+}
+
+function renderCategoryPills() {
+  const pills = [{ slug: 'all', name: 'All Drops' }, ...state.categories];
+  $('categoryPills').innerHTML = pills.map(p => `
+    <button class="pill-btn ${state.activeCategory === p.slug ? 'active' : ''}" data-pill="${esc(p.slug)}">
+      ${esc(p.name)}
+    </button>
+  `).join('');
+
+  $('categoryPills').querySelectorAll('.pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeCategory = btn.dataset.pill;
+      renderCategoryPills();
+      applyFilters();
+    });
+  });
+}
+
+function applyFilters() {
+  const q = state.search.trim().toLowerCase();
+  let list = [...state.products];
+
+  if (state.activeCategory && state.activeCategory !== 'all') {
+    list = list.filter(p => (p.category_slug || '').toLowerCase() === state.activeCategory);
+  }
+  if (state.activeSize && state.activeSize !== 'ALL') {
+    list = list.filter(p => (p.sizes || []).map(s => String(s).toUpperCase()).includes(state.activeSize));
+  }
+  if (q) {
+    list = list.filter(p =>
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.description || '').toLowerCase().includes(q) ||
+      (p.sku || '').toLowerCase().includes(q) ||
+      (p.category_name || '').toLowerCase().includes(q)
+    );
+  }
+
+  switch (state.sort) {
+    case 'price_asc':
+      list.sort((a, b) => a.price - b.price);
+      break;
+    case 'price_desc':
+      list.sort((a, b) => b.price - a.price);
+      break;
+    case 'newest':
+      list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      break;
+    case 'rating':
+      list.sort((a, b) => (b.rating - a.rating) || (b.review_count - a.review_count));
+      break;
+    default:
+      list.sort((a, b) => Number(b.featured) - Number(a.featured) || a.id - b.id);
+  }
+
+  state.filteredProducts = list;
+  renderProducts();
+}
+
+function renderProducts() {
+  const grid = $('productGrid');
+  const empty = $('emptyCatalog');
+  const list = state.filteredProducts;
+
+  $('catalogCountText').textContent = `Showing ${list.length} of ${state.products.length} live products`;
+
+  if (list.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  grid.innerHTML = list.map(p => {
+    const outOfStock = p.stock_qty <= 0;
+    const lowStock = !outOfStock && p.stock_qty <= p.low_stock_threshold;
+    const discountPct = p.compare_price && p.compare_price > p.price
+      ? Math.round(((p.compare_price - p.price) / p.compare_price) * 100)
+      : 0;
+    const wished = state.wishlist.includes(p.id);
+
+    return `
+      <article class="product-card" data-product-id="${p.id}">
+        <div class="product-media" data-open-pdp="${p.id}">
+          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
+          <div class="badge-stack">
+            ${p.badge ? `<span class="prod-badge ${p.badge === 'SALE' ? 'sale' : ''}">${esc(p.badge)}</span>` : ''}
+            ${outOfStock ? '<span class="prod-badge out">OUT OF STOCK</span>' : ''}
+            ${lowStock ? `<span class="prod-badge low">ONLY ${p.stock_qty} LEFT</span>` : ''}
+          </div>
+          <button class="wish-float ${wished ? 'active' : ''}" data-wish="${p.id}" title="Save to wishlist" aria-label="Toggle wishlist">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="${wished ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
+        </div>
+
+        <div class="product-body">
+          <div class="prod-meta-top">
+            <span>${esc(p.category_name || 'Q7 Drop')}</span>
+            <span class="prod-rating">★ ${Number(p.rating || 4.8).toFixed(1)} (${p.review_count || 0})</span>
+          </div>
+          <h3 class="prod-title" data-open-pdp="${p.id}">${esc(p.name)}</h3>
+          <p class="prod-desc">${esc(p.description)}</p>
+          <div class="prod-price-row">
+            <span class="prod-price">${formatMoney(p.price)}</span>
+            ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare">${formatMoney(p.compare_price)}</span>` : ''}
+            ${discountPct > 0 ? `<span class="prod-discount">${discountPct}% OFF</span>` : ''}
+          </div>
+          <div class="prod-footer">
+            <button class="btn-gold btn-sm" data-quick-add="${p.id}" ${outOfStock ? 'disabled' : ''}>
+              ${outOfStock ? 'Sold Out' : 'Add to Bag'}
+            </button>
+            <button class="btn-outline btn-sm" data-open-pdp="${p.id}">View</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('[data-open-pdp]').forEach(el => {
+    el.addEventListener('click', () => openProductModal(Number(el.dataset.openPdp)));
+  });
+
+  grid.querySelectorAll('[data-quick-add]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = state.products.find(x => x.id === Number(btn.dataset.quickAdd));
+      if (!p || p.stock_qty <= 0) return;
+      addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
+      renderCartBadge();
+      toast(`Added "${p.name}" to your bag`, 'success');
+      openCart();
+    });
+  });
+
+  grid.querySelectorAll('[data-wish]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.wish);
+      const nowWished = toggleWishlist(id);
+      renderWishlistBadge();
+      renderProducts();
+      toast(nowWished ? 'Saved to wishlist' : 'Removed from wishlist');
+    });
+  });
+}
+
+function renderCartBadge() {
+  const { count } = getCartTotals();
+  $('cartCount').textContent = count;
+  $('drawerCartCount').textContent = count;
+}
+
+function renderWishlistBadge() {
+  const el = $('wishlistCount');
+  el.textContent = state.wishlist.length;
+  el.classList.toggle('hidden', state.wishlist.length === 0);
+}
+
+function renderCart() {
+  renderCartBadge();
+  const container = $('cartItems');
+  const totals = getCartTotals();
+
+  if (totals.freeShippingRemaining <= 0 && state.cart.length > 0) {
+    $('shippingProgressText').innerHTML = '🎉 You unlocked <strong class="gold-text">FREE Shipping</strong>!';
+    $('shippingProgressFill').style.width = '100%';
+  } else {
+    const pct = Math.min(100, (totals.subtotal / Math.max(1, totals.freeThreshold)) * 100);
+    $('shippingProgressText').innerHTML = `Add <strong>${formatMoney(totals.freeShippingRemaining)}</strong> more for FREE shipping`;
+    $('shippingProgressFill').style.width = `${pct}%`;
+  }
+
+  if (state.cart.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>Your bag is empty</h3>
+        <p>Add a premium Q7 tee or jersey to get started.</p>
+      </div>
+    `;
+    $('checkoutBtn').disabled = true;
+  } else {
+    $('checkoutBtn').disabled = false;
+    container.innerHTML = state.cart.map(item => `
+      <div class="cart-item">
+        <img src="${esc(mediaUrl(item.image_url))}" alt="${esc(item.name)}" />
+        <div>
+          <div class="cart-item-title">${esc(item.name)}</div>
+          <div class="cart-item-meta">Size: ${esc(item.size)} • ${esc(item.color)}</div>
+          <div class="cart-item-bottom">
+            <div class="qty-stepper">
+              <button data-cart-dec="${esc(item.key)}">−</button>
+              <span>${item.qty}</span>
+              <button data-cart-inc="${esc(item.key)}">+</button>
+            </div>
+            <strong>${formatMoney(item.price * item.qty)}</strong>
+          </div>
+          <button class="remove-link" data-cart-rm="${esc(item.key)}">Remove</button>
+        </div>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('[data-cart-dec]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        updateCartQty(btn.dataset.cartDec, -1);
+        renderCart();
+      });
+    });
+    container.querySelectorAll('[data-cart-inc]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        updateCartQty(btn.dataset.cartInc, 1);
+        renderCart();
+      });
+    });
+    container.querySelectorAll('[data-cart-rm]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        removeFromCart(btn.dataset.cartRm);
+        renderCart();
+      });
+    });
+  }
+
+  if (state.coupon) {
+    $('appliedCouponBadge').classList.remove('hidden');
+    $('appliedCouponText').textContent = `Code ${state.coupon.code} applied (${state.coupon.type === 'percent' ? state.coupon.value + '%' : formatMoney(state.coupon.value)} off)`;
+  } else {
+    $('appliedCouponBadge').classList.add('hidden');
+  }
+
+  $('cartSubtotal').textContent = formatMoney(totals.subtotal);
+  $('cartDiscount').textContent = `-${formatMoney(totals.discount)}`;
+  $('cartDiscountRow').classList.toggle('hidden', totals.discount <= 0);
+  $('cartShipping').textContent = totals.shipping === 0 ? 'FREE' : formatMoney(totals.shipping);
+  $('cartTax').textContent = formatMoney(totals.tax);
+  $('cartTaxRow').classList.toggle('hidden', totals.tax <= 0);
+  $('cartTotal').textContent = formatMoney(totals.total);
+}
+
+// ==================== PRODUCT DETAIL MODAL ====================
+
+async function openProductModal(productId) {
+  const body = $('productModalBody');
+  body.innerHTML = '<p style="padding:30px;text-align:center;color:var(--text-muted)">Loading product details...</p>';
+  openModal('productModal');
+
+  try {
+    const { product: p, reviews } = await api.getProduct(productId);
+    let selectedSize = (p.sizes && p.sizes[0]) || 'M';
+    let selectedColor = (p.colors && p.colors[0] && p.colors[0].name) || 'Default';
+    let qty = 1;
+    const gallery = p.gallery && p.gallery.length ? p.gallery : [p.image_url];
+    const outOfStock = p.stock_qty <= 0;
+
+    body.innerHTML = `
+      <div class="pdp-grid">
+        <div>
+          <img id="pdpMainImg" src="${esc(mediaUrl(gallery[0]))}" alt="${esc(p.name)}" class="pdp-main-img" />
+          ${gallery.length > 1 ? `
+            <div class="pdp-thumbs">
+              ${gallery.map((g, i) => `<img src="${esc(mediaUrl(g))}" class="pdp-thumb ${i === 0 ? 'active' : ''}" data-thumb="${esc(mediaUrl(g))}" />`).join('')}
+            </div>
+          ` : ''}
+        </div>
+        <div>
+          <span class="eyebrow">${esc(p.category_name || 'Q7 Brothers')} • SKU: ${esc(p.sku)}</span>
+          <h2 class="modal-title">${esc(p.name)}</h2>
+          <div class="prod-price-row" style="margin:8px 0 14px">
+            <span class="prod-price" style="font-size:28px">${formatMoney(p.price)}</span>
+            ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare" style="font-size:16px">${formatMoney(p.compare_price)}</span>` : ''}
+            <span class="prod-rating" style="margin-left:auto">★ ${Number(p.rating || 4.8).toFixed(1)} (${reviews.length} reviews)</span>
+          </div>
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">${esc(p.description)}</p>
+
+          <div class="pdp-specs">
+            <div class="spec-box"><strong>Material</strong>${esc(p.material)}</div>
+            <div class="spec-box"><strong>Fit</strong>${esc(p.fit)}</div>
+            <div class="spec-box"><strong>Availability</strong>${outOfStock ? 'Out of Stock' : `${p.stock_qty} units in stock`}</div>
+            <div class="spec-box"><strong>Dispatch</strong>Within 24 hours</div>
+          </div>
+
+          <div style="margin:14px 0">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:12px;text-transform:uppercase;letter-spacing:.08em">Select Size</strong>
+              <button type="button" id="pdpSizeGuide" style="background:none;border:none;color:var(--gold-bright);font-size:12px;cursor:pointer;font-weight:700">Size Guide</button>
+            </div>
+            <div class="size-row" id="pdpSizes">
+              ${(p.sizes || ['M']).map((sz, i) => `<button type="button" class="size-chip ${i === 0 ? 'active' : ''}" data-sz="${esc(sz)}">${esc(sz)}</button>`).join('')}
+            </div>
+          </div>
+
+          <div style="margin:14px 0">
+            <strong style="font-size:12px;text-transform:uppercase;letter-spacing:.08em">Color</strong>
+            <div class="color-row" id="pdpColors">
+              ${(p.colors || [{ name: 'Obsidian Black', hex: '#111' }]).map((c, i) => `
+                <button type="button" class="color-chip ${i === 0 ? 'active' : ''}" data-color="${esc(c.name)}">
+                  <span class="color-dot" style="background:${esc(c.hex)}"></span>
+                  <span>${esc(c.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:center;margin-top:20px">
+            <div class="qty-stepper" style="height:46px">
+              <button type="button" id="pdpQtyDec" style="height:44px;width:36px">−</button>
+              <span id="pdpQtyVal" style="padding:0 14px;font-size:15px">1</span>
+              <button type="button" id="pdpQtyInc" style="height:44px;width:36px">+</button>
+            </div>
+            <button type="button" class="btn-gold" style="flex:1;height:46px" id="pdpAddBtn" ${outOfStock ? 'disabled' : ''}>
+              ${outOfStock ? 'Out of Stock' : `Add to Bag • ${formatMoney(p.price)}`}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="reviews-block">
+        <h3 style="font-family:var(--font-display);font-size:22px;text-transform:uppercase;margin-bottom:14px">Customer Reviews (${reviews.length})</h3>
+        <div id="pdpReviewsList">
+          ${reviews.length ? reviews.map(r => `
+            <div class="review-card">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                <strong>${esc(r.customer_name)} <span style="color:#4ade80;font-weight:600">✓ Verified</span></strong>
+                <span class="gold-text">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+              </div>
+              ${r.title ? `<div style="font-weight:700;font-size:13.5px;margin-bottom:3px">${esc(r.title)}</div>` : ''}
+              <p style="font-size:13px;color:var(--text-muted)">${esc(r.comment)}</p>
+            </div>
+          `).join('') : '<p style="color:var(--text-muted);font-size:13px">Be the first to review this piece!</p>'}
+        </div>
+
+        <form id="reviewForm" class="stack-form" style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
+          <strong style="font-size:13px">Write a Review</strong>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Your Name</label>
+              <input type="text" id="revName" value="${esc(state.user ? state.user.name : '')}" required />
+            </div>
+            <div class="form-group">
+              <label>Rating</label>
+              <select id="revRating">
+                <option value="5">5 Stars — Exceptional</option>
+                <option value="4">4 Stars — Great</option>
+                <option value="3">3 Stars — Good</option>
+                <option value="2">2 Stars — Fair</option>
+                <option value="1">1 Star — Poor</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Headline</label>
+            <input type="text" id="revTitle" placeholder="Sum up your experience" />
+          </div>
+          <div class="form-group">
+            <label>Review</label>
+            <textarea id="revComment" rows="2" placeholder="How is the fit, fabric, and print quality?" required></textarea>
+          </div>
+          <button type="submit" class="btn-outline btn-sm">Submit Review</button>
+        </form>
+      </div>
+    `;
+
+    body.querySelectorAll('.pdp-thumb').forEach(th => {
+      th.addEventListener('click', () => {
+        body.querySelectorAll('.pdp-thumb').forEach(x => x.classList.remove('active'));
+        th.classList.add('active');
+        $('pdpMainImg').src = th.dataset.thumb;
+      });
+    });
+
+    body.querySelectorAll('[data-sz]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        body.querySelectorAll('[data-sz]').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+        selectedSize = btn.dataset.sz;
+      });
+    });
+
+    body.querySelectorAll('[data-color]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        body.querySelectorAll('[data-color]').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+        selectedColor = btn.dataset.color;
+      });
+    });
+
+    $('pdpSizeGuide')?.addEventListener('click', () => openModal('sizeGuideModal'));
+    $('pdpQtyDec')?.addEventListener('click', () => {
+      if (qty > 1) qty -= 1;
+      $('pdpQtyVal').textContent = qty;
+    });
+    $('pdpQtyInc')?.addEventListener('click', () => {
+      if (qty < p.stock_qty) qty += 1;
+      $('pdpQtyVal').textContent = qty;
+    });
+    $('pdpAddBtn')?.addEventListener('click', () => {
+      addToCart(p, selectedSize, selectedColor, qty);
+      renderCartBadge();
+      closeModal('productModal');
+      toast(`Added ${qty}× "${p.name}" to your bag`, 'success');
+      openCart();
+    });
+
+    $('reviewForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api.submitReview(p.id, {
+          customer_name: $('revName').value.trim(),
+          rating: Number($('revRating').value),
+          title: $('revTitle').value.trim(),
+          comment: $('revComment').value.trim()
+        });
+        toast('Thank you! Your review has been published.', 'success');
+        await loadProducts();
+        openProductModal(p.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  } catch (err) {
+    body.innerHTML = `<p style="padding:30px;color:var(--danger)">${esc(err.message)}</p>`;
+  }
+}
+
+// ==================== CHECKOUT MODAL ====================
+
+function openCheckoutModal() {
+  if (state.cart.length === 0) return;
+  closeCart();
+  const totals = getCartTotals();
+  const body = $('checkoutModalBody');
+  const u = state.user;
+
+  body.innerHTML = `
+    <h2 class="modal-title">Secure Checkout</h2>
+    <p class="modal-subtitle">Order total: <strong class="gold-text">${formatMoney(totals.total)}</strong> (${totals.count} item${totals.count > 1 ? 's' : ''})</p>
+    <form id="checkoutForm" class="stack-form">
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" id="coName" value="${esc(u?.name || '')}" required />
+        </div>
+        <div class="form-group">
+          <label>Phone Number *</label>
+          <input type="tel" id="coPhone" value="${esc(u?.phone || '')}" placeholder="+91 98765 43210" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email Address *</label>
+        <input type="email" id="coEmail" value="${esc(u?.email || '')}" placeholder="you@example.com" required />
+      </div>
+      <div class="form-group">
+        <label>Delivery Address *</label>
+        <textarea id="coAddress" rows="2" placeholder="House / Flat, Street, Landmark" required></textarea>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>City *</label>
+          <input type="text" id="coCity" required />
+        </div>
+        <div class="form-group">
+          <label>State *</label>
+          <input type="text" id="coState" required />
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Postal / PIN Code *</label>
+          <input type="text" id="coPostal" required />
+        </div>
+        <div class="form-group">
+          <label>Order Notes (Optional)</label>
+          <input type="text" id="coNotes" placeholder="Delivery instructions" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Payment Method</label>
+        <div class="radio-group" id="paymentRadios">
+          <label class="radio-card selected"><input type="radio" name="pay" value="COD" checked />Cash on Delivery</label>
+          <label class="radio-card"><input type="radio" name="pay" value="UPI" />UPI / QR</label>
+          <label class="radio-card"><input type="radio" name="pay" value="CARD" />Card Payment</label>
+        </div>
+      </div>
+      <button type="submit" class="btn-gold btn-block" id="placeOrderSubmit">Place Order • ${formatMoney(totals.total)}</button>
+    </form>
+  `;
+
+  body.querySelectorAll('.radio-card').forEach(card => {
+    card.addEventListener('click', () => {
+      body.querySelectorAll('.radio-card').forEach(x => x.classList.remove('selected'));
+      card.classList.add('selected');
+      card.querySelector('input').checked = true;
+    });
+  });
+
+  $('checkoutForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('placeOrderSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Processing order...';
+    const payMethod = body.querySelector('input[name="pay"]:checked')?.value || 'COD';
+
+    try {
+      const { order } = await api.placeOrder({
+        customer_name: $('coName').value.trim(),
+        email: $('coEmail').value.trim(),
+        phone: $('coPhone').value.trim(),
+        address: $('coAddress').value.trim(),
+        city: $('coCity').value.trim(),
+        state: $('coState').value.trim(),
+        postal_code: $('coPostal').value.trim(),
+        payment_method: payMethod,
+        coupon_code: state.coupon ? state.coupon.code : '',
+        notes: $('coNotes').value.trim(),
+        items: state.cart.map(i => ({
+          product_id: i.product_id,
+          size: i.size,
+          color: i.color,
+          qty: i.qty
+        }))
+      });
+
+      clearCart();
+      renderCartBadge();
+      await loadProducts();
+
+      body.innerHTML = `
+        <div style="text-align:center;padding:20px 6px">
+          <div style="width:68px;height:68px;border-radius:50%;background:rgba(34,197,94,.16);border:2px solid var(--success);display:grid;place-items:center;margin:0 auto 18px;font-size:32px;color:#4ade80">✓</div>
+          <h2 class="modal-title">Order Confirmed!</h2>
+          <p class="modal-subtitle">Thank you, <strong>${esc(order.customer_name)}</strong>. Your Q7 Brothers gear is locked in.</p>
+          <div class="track-result" style="text-align:left;margin-bottom:20px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="color:var(--text-muted)">Order Number</span>
+              <strong class="gold-text">${esc(order.order_number)}</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="color:var(--text-muted)">Payment</span>
+              <strong>${esc(order.payment_method)}</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="color:var(--text-muted)">Status</span>
+              <strong style="text-transform:uppercase">${esc(order.status)}</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:8px;margin-top:8px">
+              <span>Total Paid / Due</span>
+              <strong>${formatMoney(order.total)}</strong>
+            </div>
+          </div>
+          <button class="btn-gold btn-block" id="doneOrderBtn">Continue Shopping</button>
+        </div>
+      `;
+      $('doneOrderBtn').addEventListener('click', () => closeModal('checkoutModal'));
+      toast(`Order ${order.order_number} placed successfully!`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+      btn.disabled = false;
+      btn.textContent = `Place Order • ${formatMoney(totals.total)}`;
+    }
+  });
+
+  openModal('checkoutModal');
+}
+
+// ==================== ACCOUNT & WISHLIST ====================
+
+async function openAccountModal() {
+  const body = $('accountModalBody');
+  openModal('accountModal');
+
+  if (!state.user) {
+    renderAuthForm(body, 'login');
+    return;
+  }
+
+  body.innerHTML = `
+    <h2 class="modal-title">Welcome, ${esc(state.user.name)}</h2>
+    <p class="modal-subtitle">${esc(state.user.email)}</p>
+    <div id="accountOrdersWrap"><p style="color:var(--text-muted)">Loading your orders...</p></div>
+    <div style="margin-top:18px;display:flex;justify-content:flex-end">
+      <button class="btn-outline btn-sm" id="logoutBtn">Sign Out</button>
+    </div>
+  `;
+
+  $('logoutBtn').addEventListener('click', async () => {
+    try { await api.logout(); } catch { /* ignore */ }
+    setAuthToken('');
+    state.user = null;
+    toast('Signed out');
+    closeModal('accountModal');
+  });
+
+  try {
+    const { orders } = await api.getMyOrders();
+    const wrap = $('accountOrdersWrap');
+    if (!orders.length) {
+      wrap.innerHTML = '<div class="empty-state"><p>You have not placed any orders yet.</p></div>';
+      return;
+    }
+    wrap.innerHTML = `<h3 style="font-size:14px;text-transform:uppercase;color:var(--gold-bright);margin-bottom:10px">Order History (${orders.length})</h3>` +
+      orders.map(o => `
+        <div class="review-card">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <strong>${esc(o.order_number)}</strong>
+            <span class="prod-badge">${esc(o.status)}</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:6px">
+            ${o.items.map(i => `${i.qty}× ${esc(i.product_name)} (${esc(i.size)})`).join(', ')}
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:13px">
+            <span style="color:var(--text-muted)">${esc(o.created_at.slice(0, 10))}</span>
+            <strong>${formatMoney(o.total)}</strong>
+          </div>
+        </div>
+      `).join('');
+  } catch (err) {
+    $('accountOrdersWrap').innerHTML = `<p style="color:var(--danger)">${esc(err.message)}</p>`;
+  }
+}
+
+function renderAuthForm(body, mode) {
+  body.innerHTML = `
+    <h2 class="modal-title">Q7 Account</h2>
+    <div class="tab-row">
+      <button class="tab-btn ${mode === 'login' ? 'active' : ''}" id="tabLogin">Sign In</button>
+      <button class="tab-btn ${mode === 'register' ? 'active' : ''}" id="tabReg">Create Account</button>
+    </div>
+    ${mode === 'login' ? `
+      <form id="loginForm" class="stack-form">
+        <div class="form-group"><label>Email</label><input type="email" id="authEmail" required /></div>
+        <div class="form-group"><label>Password</label><input type="password" id="authPass" required /></div>
+        <button type="submit" class="btn-gold btn-block">Sign In</button>
+        <p style="font-size:12px;color:var(--text-muted);text-align:center">Demo customer: <code>arjun@example.com</code> / <code>Customer@123</code></p>
+      </form>
+    ` : `
+      <form id="regForm" class="stack-form">
+        <div class="form-group"><label>Full Name</label><input type="text" id="regName" required /></div>
+        <div class="form-group"><label>Email</label><input type="email" id="regEmail" required /></div>
+        <div class="form-group"><label>Phone</label><input type="tel" id="regPhone" /></div>
+        <div class="form-group"><label>Password (min 6 chars)</label><input type="password" id="regPass" minlength="6" required /></div>
+        <button type="submit" class="btn-gold btn-block">Create Account</button>
+      </form>
+    `}
+  `;
+
+  $('tabLogin').addEventListener('click', () => renderAuthForm(body, 'login'));
+  $('tabReg').addEventListener('click', () => renderAuthForm(body, 'register'));
+
+  $('loginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { token, user } = await api.login({ email: $('authEmail').value.trim(), password: $('authPass').value });
+      setAuthToken(token);
+      state.user = user;
+      toast(`Welcome back, ${user.name}!`, 'success');
+      openAccountModal();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('regForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { token, user } = await api.register({
+        name: $('regName').value.trim(),
+        email: $('regEmail').value.trim(),
+        phone: $('regPhone').value.trim(),
+        password: $('regPass').value
+      });
+      setAuthToken(token);
+      state.user = user;
+      toast('Account created! Welcome to Q7 Brothers.', 'success');
+      openAccountModal();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+function openWishlistModal() {
+  const body = $('wishlistModalBody');
+  const items = state.products.filter(p => state.wishlist.includes(p.id));
+  if (!items.length) {
+    body.innerHTML = '<div class="empty-state"><p>No saved items yet. Tap the heart icon on any piece.</p></div>';
+  } else {
+    body.innerHTML = items.map(p => `
+      <div class="cart-item" style="margin-bottom:10px">
+        <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" />
+        <div>
+          <div class="cart-item-title">${esc(p.name)}</div>
+          <div class="cart-item-meta">${formatMoney(p.price)}</div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn-gold btn-sm" data-wish-add="${p.id}" ${p.stock_qty <= 0 ? 'disabled' : ''}>Add to Bag</button>
+            <button class="btn-outline btn-sm" data-wish-rm="${p.id}">Remove</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    body.querySelectorAll('[data-wish-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = state.products.find(x => x.id === Number(btn.dataset.wishAdd));
+        if (!p) return;
+        addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
+        closeModal('wishlistModal');
+        openCart();
+      });
+    });
+    body.querySelectorAll('[data-wish-rm]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        toggleWishlist(Number(btn.dataset.wishRm));
+        renderWishlistBadge();
+        renderProducts();
+        openWishlistModal();
+      });
+    });
+  }
+  openModal('wishlistModal');
+}
+
+// ==================== ORDER TRACKING ====================
+
+function renderOrderStatusTimeline(status) {
+  const steps = ['pending', 'confirmed', 'packed', 'shipped', 'delivered'];
+  if (status === 'cancelled') {
+    return '<div style="padding:10px;border-radius:8px;background:rgba(239,68,68,.15);color:#fca5a5;text-align:center;font-weight:700;margin:12px 0">ORDER CANCELLED</div>';
+  }
+  const idx = steps.indexOf(status);
+  return `
+    <div class="status-steps">
+      ${steps.map((s, i) => `
+        <div class="status-step ${i < idx ? 'done' : i === idx ? 'current' : ''}">${s}</div>
+      `).join('')}
+    </div>
+  `;
+}
+
+// ==================== EVENT WIRING ====================
+
+function wireEvents() {
+  $('cartBtn').addEventListener('click', openCart);
+  $('closeCartBtn').addEventListener('click', closeCart);
+  $('cartBackdrop').addEventListener('click', closeCart);
+  $('checkoutBtn').addEventListener('click', openCheckoutModal);
+  $('wishlistBtn').addEventListener('click', openWishlistModal);
+  $('accountBtn').addEventListener('click', openAccountModal);
+
+  $('sizeGuideBtn').addEventListener('click', () => openModal('sizeGuideModal'));
+  $('footerSizeGuideBtn').addEventListener('click', (e) => { e.preventDefault(); openModal('sizeGuideModal'); });
+
+  const openTrack = (e) => { e.preventDefault(); openModal('trackModal'); };
+  $('navTrackBtn').addEventListener('click', openTrack);
+  $('mobileTrackBtn').addEventListener('click', openTrack);
+  $('footerTrackBtn').addEventListener('click', openTrack);
+
+  $('mobileMenuBtn').addEventListener('click', () => {
+    $('mobileNav').classList.toggle('hidden');
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll('.modal').forEach(modal => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal(modal.id);
+    });
+  });
+
+  document.querySelectorAll('[data-nav-cat]').forEach(link => {
+    link.addEventListener('click', () => {
+      state.activeCategory = link.dataset.navCat;
+      renderCategoryPills();
+      applyFilters();
+      $('mobileNav').classList.add('hidden');
+    });
+  });
+
+  $('viewAllCats').addEventListener('click', () => {
+    state.activeCategory = 'all';
+    renderCategoryPills();
+    applyFilters();
+  });
+
+  $('headerSearch').addEventListener('input', (e) => {
+    state.search = e.target.value;
+    applyFilters();
+  });
+
+  $('sortSelect').addEventListener('change', (e) => {
+    state.sort = e.target.value;
+    applyFilters();
+  });
+
+  $('sizeFilter').addEventListener('change', (e) => {
+    state.activeSize = e.target.value;
+    applyFilters();
+  });
+
+  $('resetFiltersBtn').addEventListener('click', () => {
+    state.activeCategory = 'all';
+    state.activeSize = 'ALL';
+    state.search = '';
+    state.sort = 'featured';
+    $('headerSearch').value = '';
+    $('sortSelect').value = 'featured';
+    $('sizeFilter').value = 'ALL';
+    renderCategoryPills();
+    applyFilters();
+  });
+
+  $('couponForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('couponInput').value.trim();
+    if (!code) return;
+    try {
+      const { subtotal } = getCartTotals();
+      const res = await api.validateCoupon(code, subtotal);
+      state.coupon = res.coupon;
+      state.couponDiscount = res.discount;
+      $('couponInput').value = '';
+      renderCart();
+      toast(`Promo code ${res.coupon.code} applied!`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('removeCouponBtn').addEventListener('click', () => {
+    state.coupon = null;
+    state.couponDiscount = 0;
+    renderCart();
+  });
+
+  $('trackOrderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const box = $('trackOrderResult');
+    box.classList.remove('hidden');
+    box.innerHTML = '<p style="color:var(--text-muted)">Checking database...</p>';
+    try {
+      const { order } = await api.trackOrder($('trackOrderNumber').value.trim(), $('trackOrderEmail').value.trim());
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>${esc(order.order_number)}</strong>
+          <span class="prod-badge">${esc(order.status)}</span>
+        </div>
+        ${renderOrderStatusTimeline(order.status)}
+        <div style="font-size:12.5px;color:var(--text-muted)">
+          <div><strong>Items:</strong> ${order.items.map(i => `${i.qty}× ${esc(i.product_name)} (${esc(i.size)})`).join(', ')}</div>
+          <div style="margin-top:4px"><strong>Total:</strong> ${formatMoney(order.total)} • ${esc(order.payment_method)}</div>
+          <div style="margin-top:4px"><strong>Destination:</strong> ${esc(order.city)}, ${esc(order.state)}</div>
+        </div>
+      `;
+    } catch (err) {
+      box.innerHTML = `<p style="color:var(--danger)">${esc(err.message)}</p>`;
+    }
+  });
+
+  $('newsletterForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.subscribe($('newsletterEmail').value.trim());
+      $('newsletterEmail').value = '';
+      toast(res.message, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+// ==================== INITIALIZATION + REAL-TIME DB SYNC ====================
+
+async function init() {
+  wireEvents();
+  renderCartBadge();
+  renderWishlistBadge();
+
+  try {
+    await Promise.all([loadStorefront(), loadProducts(), loadCurrentUser()]);
+  } catch (err) {
+    toast(`Backend connection issue: ${err.message}`, 'error');
+  }
+
+  // Subscribe to backend SSE stream so DB changes reflect in real time on the storefront
+  subscribeLiveSync(
+    async (evt) => {
+      if (evt.entity === 'products') {
+        await loadProducts();
+        toast('Catalog synced with latest database updates', 'success');
+      } else if (evt.entity === 'storefront') {
+        await loadStorefront();
+        await loadProducts();
+        toast('Storefront updated from database', 'success');
+      } else if (evt.entity === 'orders') {
+        await loadProducts();
+      }
+    },
+    (connected) => {
+      state.liveConnected = connected;
+      const pill = $('livePill');
+      pill.classList.toggle('offline', !connected);
+      pill.title = connected ? 'Live database sync active' : 'Reconnecting to database...';
+    }
+  );
+}
+
+init();
