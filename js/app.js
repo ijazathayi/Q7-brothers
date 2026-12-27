@@ -18,6 +18,26 @@ const $ = (id) => document.getElementById(id);
 
 let heroTimer = null;
 
+const STOREFRONT_CACHE_KEY = 'q7_storefront_cache_v1';
+const PRODUCTS_CACHE_KEY = 'q7_products_cache_v1';
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readCache(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (!obj || !obj.t || Date.now() - obj.t > CACHE_TTL_MS) return null;
+    return obj.d || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key, data) {
+  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: data })); } catch { /* ignore quota */ }
+}
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -73,8 +93,7 @@ const USP_ICONS = {
 
 // ==================== DATA LOADING (STRICTLY FROM BACKEND DB) ====================
 
-async function loadStorefront() {
-  const data = await api.getStorefront();
+function applyStorefront(data) {
   state.settings = data.settings || {};
   state.categories = data.categories || [];
   state.banners = data.banners || [];
@@ -85,6 +104,12 @@ async function loadStorefront() {
   renderPromotions();
   renderCategories();
   renderCategoryPills();
+}
+
+async function loadStorefront() {
+  const data = await api.getStorefront();
+  writeCache(STOREFRONT_CACHE_KEY, data);
+  applyStorefront(data);
 }
 
 function renderAboutShowcase() {
@@ -99,13 +124,18 @@ function renderAboutShowcase() {
   img2.alt = second.name;
 }
 
-async function loadProducts() {
-  const data = await api.getProducts();
+function applyProducts(data) {
   state.products = data.products || [];
   syncCartWithProducts(state.products);
   applyFilters();
   renderAboutShowcase();
   renderCartBadge();
+}
+
+async function loadProducts() {
+  const data = await api.getProducts();
+  writeCache(PRODUCTS_CACHE_KEY, data);
+  applyProducts(data);
 }
 
 function hasStaffRole() {
@@ -1210,18 +1240,27 @@ function wireEvents() {
     applyFilters();
   });
 
+  let searchTimer = null;
+  function queueApplyFilters() {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      applyFilters();
+    }, 200);
+  }
+
   $('headerSearch').addEventListener('input', (e) => {
     state.search = e.target.value;
     const ms = $('mobileSearch');
     if (ms && ms.value !== e.target.value) ms.value = e.target.value;
-    applyFilters();
+    queueApplyFilters();
   });
 
   $('mobileSearch')?.addEventListener('input', (e) => {
     state.search = e.target.value;
     const hs = $('headerSearch');
     if (hs && hs.value !== e.target.value) hs.value = e.target.value;
-    applyFilters();
+    queueApplyFilters();
   });
 
   $('mobileSearch')?.addEventListener('keydown', (e) => {
@@ -1317,6 +1356,12 @@ async function init() {
   wireEvents();
   renderCartBadge();
   renderWishlistBadge();
+
+  // Show cached data immediately so repeat page loads feel fast.
+  const cachedStore = readCache(STOREFRONT_CACHE_KEY);
+  if (cachedStore) applyStorefront(cachedStore);
+  const cachedProducts = readCache(PRODUCTS_CACHE_KEY);
+  if (cachedProducts) applyProducts(cachedProducts);
 
   try {
     await Promise.all([loadStorefront(), loadProducts(), loadCurrentUser()]);

@@ -4,6 +4,8 @@ const gate = document.getElementById('customGate');
 const editor = document.getElementById('customEditor');
 
 const MODEL_URL = './assets/models/tshirt/tshirt.glb';
+const TEE_FRONT_URL = './assets/tee-front.png';
+const TEE_BACK_URL = './assets/tee-back.png';
 
 // The 2D editor picture is an orthographic front view of the 3D shirt.
 // The same world rectangle is the decal area on the 3D shirt, so a place on
@@ -15,6 +17,19 @@ const STAGE_VIEW_H = STAGE_VIEW_W / STAGE_ASPECT;
 const STICKER_BASE = 0.2;
 // Width of the design texture in pixels.
 const LAYOUT_W = 1200;
+
+// Max width for uploaded images before compression (prevents huge files from freezing the UI)
+const MAX_UPLOAD_WIDTH = 1600;
+
+// Redraw throttle: only redraw canvas at most once per ~16ms (60fps) during active drag
+let redrawFrameId = null;
+let pendingRedrawSide = null;
+
+// Resize debounce
+let resizeTimer = null;
+
+// Animation frame control: only render when something changed
+let needsRender = true;
 
 function esc(str) {
   return String(str ?? '')
@@ -55,19 +70,74 @@ function clamp(v, min, max) {
 
 /* ---------------- 3D T-shirt viewer + 2D design editor ---------------- */
 
-function confirmDesign(frontData, backData) {
+/**
+ * Builds a confirmation preview image showing the composite design
+ * rendered ON the t-shirt template (tee-front.png / tee-back.png).
+ * This lets the customer verify their logo/image placement before buying.
+ */
+function buildTeePreview(canvas, teeUrl, sideKey) {
+  return new Promise((resolve) => {
+    const teeImg = new Image();
+    teeImg.crossOrigin = 'anonymous';
+    teeImg.onload = () => {
+      const w = teeImg.naturalWidth;
+      const h = teeImg.naturalHeight;
+      const preview = document.createElement('canvas');
+      preview.width = w;
+      preview.height = h;
+      const ctx = preview.getContext('2d');
+      // The 2D editor stage and the T-shirt photo have the same aspect ratio.
+      // So the design canvas maps 1:1 onto the whole T-shirt image.
+      ctx.drawImage(teeImg, 0, 0, w, h);
+      ctx.drawImage(canvas, 0, 0, w, h);
+      resolve(preview.toDataURL('image/png'));
+    };
+    teeImg.onerror = () => {
+      // Fallback: just return the flat design canvas if tee template fails
+      resolve(canvas.toDataURL('image/png'));
+    };
+    teeImg.src = teeUrl;
+  });
+}
+
+function confirmDesign(frontDataUrl, backDataUrl) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
     overlay.innerHTML = `
-      <div style="background:#14141a;color:#f5f5f7;padding:22px;border-radius:14px;max-width:560px;width:100%;border:1px solid rgba(255,255,255,.12)">
-        <h3 style="margin:0 0 8px">Confirm your design</h3>
-        <p style="margin:0 0 14px;color:#a1a1aa;font-size:13px">Check the edited images and the 3D T-shirt preview on the page. Is this what you want to buy?</p>
-        <div style="display:flex;gap:10px;justify-content:center;margin-bottom:16px;flex-wrap:wrap">
-          ${frontData ? `<img src="${frontData}" alt="Front design" style="width:130px;height:144px;object-fit:contain;background:#fff;border-radius:8px" />` : ''}
-          ${backData ? `<img src="${backData}" alt="Back design" style="width:130px;height:144px;object-fit:contain;background:#fff;border-radius:8px" />` : ''}
+      <div style="background:#14141a;color:#f5f5f7;padding:24px;border-radius:16px;max-width:700px;width:100%;border:1px solid rgba(255,255,255,.12);box-shadow:0 25px 60px rgba(0,0,0,.6)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e"></span>
+          <h3 style="margin:0;font-size:18px">Confirm Your Design</h3>
         </div>
-        <div style="display:flex;gap:8px;justify-content:flex-end">
+        <p style="margin:0 0 18px;color:#a1a1aa;font-size:13px;line-height:1.5">
+          Check how your design looks on the T-shirt below. Is this what you want to buy?
+        </p>
+
+        <div style="display:flex;gap:14px;flex-direction:column;align-items:center;margin-bottom:18px">
+          ${frontDataUrl || backDataUrl ? `
+            <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+              ${frontDataUrl ? `
+                <div style="text-align:center">
+                  <div style="position:relative;display:inline-block;border:1px solid rgba(255,255,255,.15);border-radius:10px;overflow:hidden;box-shadow:0 15px 35px rgba(0,0,0,.45)">
+                    <img src="${frontDataUrl}" alt="Front design preview" style="width:260px;display:block" />
+                  </div>
+                  <p style="margin:6px 0 0;font-size:12px;color:#a1a1aa">Front view</p>
+                </div>
+              ` : ''}
+              ${backDataUrl ? `
+                <div style="text-align:center">
+                  <div style="position:relative;display:inline-block;border:1px solid rgba(255,255,255,.15);border-radius:10px;overflow:hidden;box-shadow:0 15px 35px rgba(0,0,0,.45)">
+                    <img src="${backDataUrl}" alt="Back design preview" style="width:260px;display:block" />
+                  </div>
+                  <p style="margin:6px 0 0;font-size:12px;color:#a1a1aa">Back view</p>
+                </div>
+              ` : ''}
+            </div>
+          ` : `<p style="color:#a1a1aa">No design to preview.</p>`}
+        </div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end">
           <button type="button" id="confirmBuyCancel" class="btn-outline">Cancel</button>
           <button type="button" id="confirmBuyOk" class="btn-gold">Yes, buy this</button>
         </div>
@@ -76,6 +146,22 @@ function confirmDesign(frontData, backData) {
     document.body.appendChild(overlay);
     overlay.querySelector('#confirmBuyOk').addEventListener('click', () => { overlay.remove(); resolve(true); });
     overlay.querySelector('#confirmBuyCancel').addEventListener('click', () => { overlay.remove(); resolve(false); });
+  });
+}
+
+/**
+ * Throttled canvas redraw: schedules a single redraw per animation frame
+ * instead of redrawing on every pointer move. Drastically reduces CPU/GPU load.
+ */
+function scheduleRedraw(sideKey) {
+  pendingRedrawSide = sideKey;
+  if (redrawFrameId) return;
+  redrawFrameId = requestAnimationFrame(() => {
+    redrawFrameId = null;
+    const side = pendingRedrawSide;
+    pendingRedrawSide = null;
+    redrawLayout(side);
+    needsRender = true;
   });
 }
 
@@ -110,7 +196,7 @@ async function startViewer() {
   const SIDES = ['front', 'back'];
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -133,6 +219,9 @@ async function startViewer() {
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  // Allow normal page scrolling over the 3D stage; only zoom when holding Ctrl.
+  try { renderer.domElement.style.touchAction = 'pan-y'; } catch { /* ignore */ }
+  try { stage.addEventListener('wheel', (e) => { if (!e.ctrlKey) e.stopImmediatePropagation(); }, { capture: true, passive: false }); } catch { /* ignore */ }
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.rotateSpeed = 0.9;
@@ -159,6 +248,7 @@ async function startViewer() {
       id: `L${++layerSeq}`,
       img,
       url,
+      dataUrl: '',
       fileName,
       file: file || null,
       aspect: img.naturalWidth / img.naturalHeight,
@@ -538,7 +628,8 @@ async function startViewer() {
     layer.cy = (e.clientY - r.top) / r.height - drag.dy;
     applyLayerSize(layer);
     placeStickerEl(drag.el, layer);
-    redrawLayout(drag.sideKey);
+    // Throttled redraw during drag — avoids redrawing 60+ times per second
+    scheduleRedraw(drag.sideKey);
   }
 
   function onStickerUp(e) {
@@ -554,7 +645,7 @@ async function startViewer() {
     errorEl.classList.remove('hidden');
   }
 
-  fileInput.addEventListener('change', () => {
+  fileInput.addEventListener('change', async () => {
     errorEl.classList.add('hidden');
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
@@ -571,16 +662,21 @@ async function startViewer() {
 
     // The image becomes a new layer on the side that is open in the editor now.
     const sideKey = activeSide;
-    const url = URL.createObjectURL(file);
+    showError('');
+    errorEl.classList.add('hidden');
+    saveStatus.textContent = 'Adding image...';
+    const compressed = await compressImage(file);
     const img = new Image();
     img.onload = () => {
       if (!img.naturalWidth || !img.naturalHeight) {
-        URL.revokeObjectURL(url);
         showError('This image cannot be read. Try another file.');
+        saveStatus.textContent = '';
         return;
       }
       const d = designs[sideKey];
-      const layer = makeLayer(img, url, file.name, file);
+      const previewUrl = URL.createObjectURL(dataUrlToBlob(compressed));
+      const layer = makeLayer(img, previewUrl, file.name, file);
+      layer.dataUrl = compressed;
       applyLayerSize(layer);
       d.layers.push(layer);
       d.selectedId = layer.id;
@@ -589,12 +685,12 @@ async function startViewer() {
       redrawLayout(sideKey);
       if (sideKey === activeSide) buildStickers();
       syncUI();
+      saveStatus.textContent = '';
     };
     img.onerror = () => {
-      URL.revokeObjectURL(url);
       showError('This image cannot be read. Try another file.');
     };
-    img.src = url;
+    img.src = compressed;
   });
 
   sizeInput.addEventListener('input', () => {
@@ -605,7 +701,7 @@ async function startViewer() {
     applyLayerSize(layer);
     const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
     if (el) placeStickerEl(el, layer);
-    redrawLayout(activeSide);
+    scheduleRedraw(activeSide);
   });
 
   removeBtn.addEventListener('click', () => {
@@ -619,6 +715,78 @@ async function startViewer() {
       r.onload = () => resolve(r.result);
       r.onerror = reject;
       r.readAsDataURL(file);
+    });
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(',');
+    const meta = parts[0] || '';
+    const b64 = parts[1] || '';
+    const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+    try {
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    } catch {
+      return new Blob([], { type: mime });
+    }
+  }
+
+  /**
+   * Compresses/resizes an image to MAX_UPLOAD_WIDTH before turning it into a
+   * data URL. Uses createImageBitmap when available to offload decoding.
+   */
+  function compressImage(file) {
+    return new Promise(async (resolve) => {
+      try {
+        const bmp = await createImageBitmap(file);
+        const iw = bmp.width;
+        const ih = bmp.height;
+        if (iw <= MAX_UPLOAD_WIDTH) {
+          // No resize needed — just read as data URL
+          readFileAsDataUrl(file).then(resolve);
+          bmp.close && bmp.close();
+          return;
+        }
+        const scale = MAX_UPLOAD_WIDTH / iw;
+        const ow = MAX_UPLOAD_WIDTH;
+        const oh = Math.round(ih * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = ow;
+        canvas.height = oh;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, ow, oh);
+        bmp.close && bmp.close();
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      } catch {
+        // Fallback to Image-based approach
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const { naturalWidth: iw, naturalHeight: ih } = img;
+          if (iw <= MAX_UPLOAD_WIDTH) {
+            readFileAsDataUrl(file).then(resolve);
+            return;
+          }
+          const scale = MAX_UPLOAD_WIDTH / iw;
+          const ow = MAX_UPLOAD_WIDTH;
+          const oh = Math.round(ih * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = ow;
+          canvas.height = oh;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, ow, oh);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          readFileAsDataUrl(file).then(resolve);
+        };
+        img.src = url;
+      }
     });
   }
 
@@ -669,7 +837,7 @@ async function startViewer() {
           aspect: l.aspect,
           wFrac: l.wFrac,
           hFrac: l.hFrac,
-          raw_image_url: l.file ? (rawMap.get(l.file) || '') : (l.url || '')
+          raw_image_url: l.file ? (rawMap.get(l.file) || l.dataUrl || '') : (l.dataUrl || l.url || '')
         }));
       }
       const rawImages = [...new Set([...rawMap.values()].filter(Boolean))];
@@ -743,7 +911,7 @@ async function startViewer() {
       applyLayerSize(layer);
       const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
       if (el) placeStickerEl(el, layer);
-      redrawLayout(activeSide);
+      scheduleRedraw(activeSide);
       syncUI();
       saveStatus.textContent = `Applied ${btn.dataset.stickerPreset} sticker size.`;
     });
@@ -760,8 +928,14 @@ async function startViewer() {
       const printChoice = (window.prompt('Print size: small, medium, large', 'medium') || 'medium').trim().toLowerCase();
       const rates = { small: 299, medium: 499, large: 799 };
       const rate = rates[printChoice] || 499;
-      const frontData = designs.front.layers.length ? printSides.front.canvas.toDataURL('image/png') : '';
-      const backData = designs.back.layers.length ? printSides.back.canvas.toDataURL('image/png') : '';
+      // Build preview images showing the design ON the t-shirt template,
+      // so the customer can verify placement before buying.
+      const frontData = designs.front.layers.length
+        ? await buildTeePreview(printSides.front.canvas, TEE_FRONT_URL, 'front')
+        : '';
+      const backData = designs.back.layers.length
+        ? await buildTeePreview(printSides.back.canvas, TEE_BACK_URL, 'back')
+        : '';
 
       const ok = await confirmDesign(frontData, backData);
       if (!ok) {
@@ -812,16 +986,42 @@ async function startViewer() {
 
   resetView.addEventListener('click', resetCamera);
 
+  // Debounced resize: prevents rapid ResizeObserver calls from triggering
+  // expensive camera recalculations and renderer resizes.
+  function debouncedResize() {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = null;
+      resize();
+      needsRender = true;
+    }, 150);
+  }
+
   if (window.ResizeObserver) {
-    new ResizeObserver(resize).observe(stage);
+    new ResizeObserver(debouncedResize).observe(stage);
   } else {
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', debouncedResize);
+  }
+
+  let sceneVisible = true;
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        sceneVisible = e.isIntersecting;
+        if (sceneVisible) needsRender = true;
+      }
+    }, { threshold: 0.05 });
+    io.observe(stage);
   }
 
   function animate() {
     requestAnimationFrame(animate);
     controls.update();
-    renderer.render(scene, camera);
+    // Only render when the scene is visible and something actually changed.
+    if (!document.hidden && sceneVisible && (needsRender || controls.autoRotate)) {
+      renderer.render(scene, camera);
+      needsRender = false;
+    }
   }
 
   syncUI();
