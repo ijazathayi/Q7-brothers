@@ -9,6 +9,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.min.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -29,6 +37,58 @@
   <main class="container custom-page">
     <section id="customGate" class="custom-card">
       <p style="color:var(--text-muted)">Checking your access...</p>
+    </section>
+
+    <section id="customEditor" class="editor-shell hidden">
+      <div class="editor-head">
+        <div>
+          <span class="eyebrow">STAFF ONLY</span>
+          <h1 class="section-title">Custom T-Shirts Editor</h1>
+          <p class="section-subtitle">Upload an image and see it on the 3D T-shirt.</p>
+        </div>
+      </div>
+
+      <div class="editor-grid">
+        <div class="editor-stage">
+          <div id="stageCanvas" class="stage-canvas">
+            <div id="stageOverlay" class="stage-overlay">
+              <span class="stage-spinner" aria-hidden="true"></span>
+              <span id="stageOverlayText">Loading 3D T-shirt...</span>
+            </div>
+            <div class="stage-hint">Drag to rotate &nbsp;•&nbsp; Scroll to zoom</div>
+          </div>
+          <div class="stage-bar">
+            <button id="spinToggle" type="button" class="btn-outline btn-sm">Pause Rotation</button>
+            <button id="resetView" type="button" class="btn-outline btn-sm">Reset View</button>
+          </div>
+        </div>
+
+        <aside class="editor-side">
+          <div class="editor-panel">
+            <h3>Add Your Image</h3>
+            <p class="editor-help">Pick a PNG, JPG or WEBP image. PNG images with a transparent background look best.</p>
+            <label class="btn-gold btn-block upload-btn" for="designFile">Upload Image</label>
+            <input id="designFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <p id="designError" class="editor-error hidden"></p>
+
+            <div id="designControls" class="hidden">
+              <div class="design-field">
+                <label for="designSize">Size <span id="designSizeVal">100%</span></label>
+                <input id="designSize" type="range" min="30" max="160" step="1" value="100" />
+              </div>
+              <div class="design-field">
+                <label for="designPos">Up / Down</label>
+                <input id="designPos" type="range" min="-50" max="50" step="1" value="0" />
+              </div>
+              <div class="design-preview-row">
+                <img id="designThumb" alt="Your image" />
+                <span id="designName" class="design-name"></span>
+              </div>
+              <button id="removeDesign" type="button" class="btn-outline btn-sm btn-block">Remove Image</button>
+            </div>
+          </div>
+        </aside>
+      </div>
     </section>
   </main>
 
