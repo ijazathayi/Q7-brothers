@@ -24,6 +24,7 @@ const MAX_UPLOAD_WIDTH = 1600;
 // Redraw throttle: only redraw canvas at most once per ~16ms (60fps) during active drag
 let redrawFrameId = null;
 let pendingRedrawSide = null;
+let redrawHandler = null;
 
 // Resize debounce
 let resizeTimer = null;
@@ -100,6 +101,51 @@ function buildTeePreview(canvas, teeUrl, sideKey) {
   });
 }
 
+function askBuyOptions() {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
+    overlay.innerHTML = `
+      <div style="background:#14141a;color:#f5f5f7;padding:24px;border-radius:16px;max-width:420px;width:100%;border:1px solid rgba(255,255,255,.12);box-shadow:0 25px 60px rgba(0,0,0,.6)">
+        <h3 style="margin:0 0 14px;font-size:18px">Choose your T-shirt options</h3>
+        <div style="margin-bottom:12px">
+          <label style="display:block;font-size:12px;color:#a1a1aa;margin-bottom:6px">T-shirt size</label>
+          <select id="buySize" style="width:100%;padding:10px;border-radius:8px;background:#1f1f25;color:#f5f5f7;border:1px solid rgba(255,255,255,.12)">
+            <option value="S">S</option>
+            <option value="M" selected>M</option>
+            <option value="L">L</option>
+            <option value="XL">XL</option>
+            <option value="XXL">XXL</option>
+          </select>
+        </div>
+        <div style="margin-bottom:16px">
+          <label style="display:block;font-size:12px;color:#a1a1aa;margin-bottom:6px">Print size (sample rate)</label>
+          <select id="buyPrint" style="width:100%;padding:10px;border-radius:8px;background:#1f1f25;color:#f5f5f7;border:1px solid rgba(255,255,255,.12)">
+            <option value="small">Small (chest) - ₹299</option>
+            <option value="medium" selected>Medium (armpit) - ₹499</option>
+            <option value="large">Large (full) - ₹799</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button type="button" id="buyOptsCancel" class="btn-outline">Cancel</button>
+          <button type="button" id="buyOptsOk" class="btn-gold">Continue</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#buyOptsOk').addEventListener('click', () => {
+      const size = overlay.querySelector('#buySize').value;
+      const print = overlay.querySelector('#buyPrint').value;
+      overlay.remove();
+      resolve({ size, print });
+    });
+    overlay.querySelector('#buyOptsCancel').addEventListener('click', () => {
+      overlay.remove();
+      resolve(null);
+    });
+  });
+}
+
 function confirmDesign(frontDataUrl, backDataUrl) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
@@ -160,7 +206,7 @@ function scheduleRedraw(sideKey) {
     redrawFrameId = null;
     const side = pendingRedrawSide;
     pendingRedrawSide = null;
-    redrawLayout(side);
+    if (redrawHandler) redrawHandler(side);
     needsRender = true;
   });
 }
@@ -434,6 +480,9 @@ async function startViewer() {
     }
     if (ps.texture) ps.texture.needsUpdate = true;
   }
+
+  // Wire the module-level redraw scheduler to this viewer's redrawLayout.
+  redrawHandler = (sideKey) => redrawLayout(sideKey);
 
   // One sticker element per layer of the active side, in layer order.
   function buildStickers() {
@@ -924,8 +973,13 @@ async function startViewer() {
         saveStatus.textContent = 'Add at least one image before buying.';
         return;
       }
-      const tshirtSize = (window.prompt('T-shirt size (S, M, L, XL, XXL):', 'M') || 'M').trim().toUpperCase();
-      const printChoice = (window.prompt('Print size: small, medium, large', 'medium') || 'medium').trim().toLowerCase();
+      const choice = await askBuyOptions();
+      if (!choice) {
+        saveStatus.textContent = 'Purchase cancelled.';
+        return;
+      }
+      const tshirtSize = choice.size;
+      const printChoice = choice.print;
       const rates = { small: 299, medium: 499, large: 799 };
       const rate = rates[printChoice] || 499;
       // Build preview images showing the design ON the t-shirt template,
