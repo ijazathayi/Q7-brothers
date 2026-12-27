@@ -44,7 +44,7 @@
         <div>
           <span class="eyebrow">STAFF ONLY</span>
           <h1 class="section-title">Custom T-Shirts Editor</h1>
-          <p class="section-subtitle">Upload an image, place it on the front or the back, and check it on the 3D T-shirt.</p>
+          <p class="section-subtitle">Upload images, place them on the front or the back, and check them on the 3D T-shirt.</p>
         </div>
       </div>
 
@@ -71,16 +71,23 @@
               <button id="tabBack" type="button" class="side-tab" data-side="back" role="tab" aria-selected="false">Back</button>
             </div>
           </div>
-          <p class="editor-help">Drag your image inside the print area. Switch to Back to add a design on the back.</p>
+          <p class="editor-help">Drag any image to move it. The dashed lines show the best place. Add more images for more layers.</p>
           <div id="designStage" class="design-stage side-front">
             <div class="tee-photo" aria-hidden="true"></div>
-            <div id="designArea" class="design-area">
-              <span class="design-area-label">Print area</span>
-              <div id="designEmpty" class="design-empty">Add an image</div>
-              <div id="designSticker" class="design-sticker hidden">
-                <img id="designStickerImg" alt="Your design" draggable="false" />
-              </div>
+            <div class="design-guides" aria-hidden="true">
+              <div class="guide-box"><span class="guide-label">Recommended</span></div>
+              <div class="guide-v"></div>
+              <div class="guide-h"></div>
             </div>
+            <div id="designEmpty" class="design-empty">Add an image</div>
+            <div id="stickerLayer" class="sticker-layer"></div>
+          </div>
+          <div id="layerBox" class="layer-box hidden">
+            <div class="layer-head">
+              <span>Layers</span>
+              <span id="layerCount" class="layer-count">0</span>
+            </div>
+            <div id="layerList" class="layer-list"></div>
           </div>
         </div>
 
@@ -94,12 +101,8 @@
 
             <div id="designControls" class="hidden">
               <div class="design-field">
-                <label for="designSize">Size <span id="designSizeVal">100%</span></label>
-                <input id="designSize" type="range" min="30" max="150" step="1" value="100" />
-              </div>
-              <div class="design-preview-row">
-                <img id="designThumb" alt="Your image" />
-                <span id="designName" class="design-name"></span>
+                <label for="designSize">Selected image size <span id="designSizeVal">100%</span></label>
+                <input id="designSize" type="range" min="30" max="200" step="1" value="100" />
               </div>
               <button id="removeDesign" type="button" class="btn-outline btn-sm btn-block">Remove Image</button>
             </div>

@@ -5,14 +5,16 @@ const editor = document.getElementById('customEditor');
 
 const MODEL_URL = './assets/models/tshirt/tshirt.glb';
 
-// Print area on the shirt, as a fraction of the shirt size (front and back).
-const PRINT_W = 0.38;
-const PRINT_H = 0.42;
-const PRINT_CENTER_Y = 0.56;
-// Default sticker width as a fraction of the print area width.
-const STICKER_BASE = 0.55;
+// The 2D editor picture is an orthographic front view of the 3D shirt.
+// The same world rectangle is the decal area on the 3D shirt, so a place on
+// the 2D picture is the same place on the 3D shirt.
+const STAGE_ASPECT = 620 / 680; // width / height of the 2D picture
+const STAGE_VIEW_W = 2.10; // world width shown in the 2D picture
+const STAGE_VIEW_H = STAGE_VIEW_W / STAGE_ASPECT;
+// Default image width as a fraction of the stage width.
+const STICKER_BASE = 0.2;
 // Width of the design texture in pixels.
-const LAYOUT_W = 1024;
+const LAYOUT_W = 1200;
 
 function esc(str) {
   return String(str ?? '')
@@ -70,14 +72,13 @@ async function startViewer() {
   const sizeInput = document.getElementById('designSize');
   const sizeVal = document.getElementById('designSizeVal');
   const removeBtn = document.getElementById('removeDesign');
-  const thumb = document.getElementById('designThumb');
-  const nameEl = document.getElementById('designName');
   const designStage = document.getElementById('designStage');
-  const designArea = document.getElementById('designArea');
-  const sticker = document.getElementById('designSticker');
-  const stickerImg = document.getElementById('designStickerImg');
+  const stickerLayerEl = document.getElementById('stickerLayer');
   const emptyEl = document.getElementById('designEmpty');
   const designTarget = document.getElementById('designTarget');
+  const layerBox = document.getElementById('layerBox');
+  const layerListEl = document.getElementById('layerList');
+  const layerCount = document.getElementById('layerCount');
   const tabs = [document.getElementById('tabFront'), document.getElementById('tabBack')];
   const SIDES = ['front', 'back'];
 
@@ -122,26 +123,56 @@ async function startViewer() {
     side: THREE.DoubleSide
   });
 
-  // Each side of the shirt has a 2D layout canvas. The canvas is the texture of
-  // one decal that covers the whole print area of that side, so moving the
-  // sticker on the 2D editor updates the shirt at once, with no rebuild.
-  function emptyDesign() {
-    return { img: null, url: '', fileName: '', aspect: 1, size: 1, cx: 0.5, cy: 0.5, wFrac: 0, hFrac: 0 };
+  // Each side of the shirt has a 2D layout canvas that covers the whole 2D
+  // picture. The canvas is the texture of one decal on that side of the 3D
+  // shirt, so every change in the 2D editor shows on the shirt at once.
+  let layerSeq = 0;
+  function makeLayer(img, url, fileName) {
+    return {
+      id: `L${++layerSeq}`,
+      img,
+      url,
+      fileName,
+      aspect: img.naturalWidth / img.naturalHeight,
+      size: 1,
+      cx: 0.5,
+      cy: 0.5,
+      wFrac: 0,
+      hFrac: 0
+    };
   }
-  const designs = { front: emptyDesign(), back: emptyDesign() };
+  const designs = {
+    front: { layers: [], selectedId: null },
+    back: { layers: [], selectedId: null }
+  };
   let activeSide = 'front';
   const printSides = {
     front: { canvas: document.createElement('canvas'), texture: null, material: null },
     back: { canvas: document.createElement('canvas'), texture: null, material: null }
   };
-  for (const s of SIDES) printSides[s].canvas.width = LAYOUT_W;
-  let printAspect = 0.87;
+  for (const s of SIDES) {
+    printSides[s].canvas.width = LAYOUT_W;
+    printSides[s].canvas.height = Math.round(LAYOUT_W / STAGE_ASPECT);
+  }
 
   let holder = null;
   let modelBounds = null;
   let decalTargets = [];
-  let decalBuilt = false;
+  const decalBuilt = { front: false, back: false };
   let baseDistance = 5;
+
+  function activeDesign() {
+    return designs[activeSide];
+  }
+
+  function layerById(sideKey, id) {
+    return designs[sideKey].layers.find(l => l.id === id) || null;
+  }
+
+  function selectedLayer() {
+    const d = activeDesign();
+    return d.layers.find(l => l.id === d.selectedId) || null;
+  }
 
   function setOverlay(text) {
     if (!text) {
@@ -188,12 +219,10 @@ async function startViewer() {
     controls.update();
   }
 
-  /* ----- Print-area decals on the 3D shirt (built once) ----- */
+  /* ----- Print-area decals on the 3D shirt (one per side, built on first use) ----- */
 
   function setupPrintSides() {
-    const size = modelBounds.getSize(new THREE.Vector3());
-    printAspect = (size.x * PRINT_W) / (size.y * PRINT_H);
-    const hPx = Math.round(LAYOUT_W / printAspect);
+    const hPx = Math.round(LAYOUT_W / STAGE_ASPECT);
     for (const sideKey of SIDES) {
       const side = printSides[sideKey];
       side.canvas.height = hPx;
@@ -214,141 +243,228 @@ async function startViewer() {
     }
   }
 
-  function ensurePrintDecals() {
-    if (decalBuilt || !modelBounds) return;
+  function ensureDecal(sideKey) {
+    if (decalBuilt[sideKey] || !modelBounds) return;
     scene.updateMatrixWorld(true);
 
     const size = modelBounds.getSize(new THREE.Vector3());
-    const printW = size.x * PRINT_W;
-    const printH = size.y * PRINT_H;
-    const chestY = modelBounds.min.y + size.y * PRINT_CENTER_Y;
-    const depth = Math.max(size.z * 0.5, 0.05);
+    const depth = Math.max(size.z * 0.55, 0.05);
+    const isBack = sideKey === 'back';
+    const position = new THREE.Vector3(0, 0, isBack ? modelBounds.min.z - 0.001 : modelBounds.max.z + 0.001);
+    const orientation = new THREE.Euler(0, isBack ? Math.PI : 0, 0);
+    const box = new THREE.Vector3(STAGE_VIEW_W, STAGE_VIEW_H, depth);
+    const side = printSides[sideKey];
 
-    const configs = [
-      { side: 'front', z: modelBounds.max.z + 0.001, rotY: 0 },
-      { side: 'back', z: modelBounds.min.z - 0.001, rotY: Math.PI }
-    ];
-
-    for (const cfg of configs) {
-      const position = new THREE.Vector3(0, chestY, cfg.z);
-      const orientation = new THREE.Euler(0, cfg.rotY, 0);
-      const box = new THREE.Vector3(printW, printH, depth);
-      for (const mesh of decalTargets) {
-        const geo = new DecalGeometry(mesh, position, orientation, box);
-        if (!geo.attributes.position || geo.attributes.position.count === 0) {
-          geo.dispose();
-          continue;
-        }
-        // DecalGeometry outputs vertices in world space, so the decal goes on the scene.
-        const decal = new THREE.Mesh(geo, printSides[cfg.side].material);
-        decal.renderOrder = 2;
-        decal.frustumCulled = false;
-        scene.add(decal);
+    for (const mesh of decalTargets) {
+      const geo = new DecalGeometry(mesh, position, orientation, box);
+      if (!geo.attributes.position || geo.attributes.position.count === 0) {
+        geo.dispose();
+        continue;
       }
+      // DecalGeometry outputs vertices in world space, so the decal goes on the scene.
+      const decal = new THREE.Mesh(geo, side.material);
+      decal.renderOrder = 2;
+      decal.frustumCulled = false;
+      scene.add(decal);
     }
-    decalBuilt = true;
-    redrawLayout('front');
-    redrawLayout('back');
+    decalBuilt[sideKey] = true;
+    redrawLayout(sideKey);
   }
 
-  /* ----- 2D editor: sticker placement ----- */
+  /* ----- 2D editor: layers on the T-shirt picture ----- */
 
-  function applyStickerSize(sideKey) {
-    const d = designs[sideKey];
-    const aspect = d.aspect || 1;
-    let w = STICKER_BASE * d.size;
-    let h = w * printAspect / aspect;
+  // Layer size as a fraction of the stage. cx, cy: layer center on the stage.
+  function applyLayerSize(layer) {
+    let w = STICKER_BASE * layer.size;
+    let h = w * STAGE_ASPECT / (layer.aspect || 1);
     const m = Math.max(w, h);
     if (m > 1) {
       w /= m;
       h /= m;
     }
-    d.wFrac = w;
-    d.hFrac = h;
-    d.cx = clamp(d.cx, w / 2, 1 - w / 2);
-    d.cy = clamp(d.cy, h / 2, 1 - h / 2);
+    layer.wFrac = w;
+    layer.hFrac = h;
+    layer.cx = clamp(layer.cx, w / 2, 1 - w / 2);
+    layer.cy = clamp(layer.cy, h / 2, 1 - h / 2);
   }
 
-  function updateSticker() {
-    const d = designs[activeSide];
-    if (!d.img) return;
-    sticker.style.width = `${d.wFrac * 100}%`;
-    sticker.style.left = `${d.cx * 100}%`;
-    sticker.style.top = `${d.cy * 100}%`;
+  function placeStickerEl(el, layer) {
+    el.style.width = `${layer.wFrac * 100}%`;
+    el.style.left = `${layer.cx * 100}%`;
+    el.style.top = `${layer.cy * 100}%`;
   }
 
   function redrawLayout(sideKey) {
     const ps = printSides[sideKey];
-    const d = designs[sideKey];
+    const layers = designs[sideKey].layers;
     const ctx = ps.canvas.getContext('2d');
     ctx.clearRect(0, 0, ps.canvas.width, ps.canvas.height);
-    if (d.img) {
+    if (layers.length) {
       const W = ps.canvas.width;
       const H = ps.canvas.height;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(
-        d.img,
-        (d.cx - d.wFrac / 2) * W,
-        (d.cy - d.hFrac / 2) * H,
-        d.wFrac * W,
-        d.hFrac * H
-      );
+      for (const l of layers) {
+        ctx.drawImage(
+          l.img,
+          (l.cx - l.wFrac / 2) * W,
+          (l.cy - l.hFrac / 2) * H,
+          l.wFrac * W,
+          l.hFrac * H
+        );
+      }
     }
     if (ps.texture) ps.texture.needsUpdate = true;
   }
 
-  // Update tabs, the 2D shirt picture, the sticker and the right panel to match the active side.
+  // One sticker element per layer of the active side, in layer order.
+  function buildStickers() {
+    stickerLayerEl.innerHTML = '';
+    const d = activeDesign();
+    d.layers.forEach((layer, index) => {
+      const el = document.createElement('div');
+      el.className = 'design-sticker' + (layer.id === d.selectedId ? ' selected' : '');
+      el.dataset.id = layer.id;
+      el.style.zIndex = String(index + 1);
+      const img = document.createElement('img');
+      img.src = layer.url;
+      img.alt = layer.fileName;
+      img.draggable = false;
+      el.appendChild(img);
+      placeStickerEl(el, layer);
+      el.addEventListener('pointerdown', (e) => onStickerDown(e, layer.id, el));
+      el.addEventListener('pointermove', onStickerMove);
+      el.addEventListener('pointerup', onStickerUp);
+      el.addEventListener('pointercancel', onStickerUp);
+      el.addEventListener('lostpointercapture', onStickerUp);
+      stickerLayerEl.appendChild(el);
+    });
+  }
+
+  function layerRowHtml(layer, index, total, selected) {
+    const canUp = index < total - 1;
+    const canDown = index > 0;
+    return `<div class="layer-row${selected ? ' selected' : ''}" data-id="${layer.id}">
+      <img class="layer-thumb" src="${esc(layer.url)}" alt="" />
+      <span class="layer-name">${esc(layer.fileName)}</span>
+      <button type="button" class="layer-btn" data-act="up" title="Bring forward" aria-label="Bring forward"${canUp ? '' : ' disabled'}>↑</button>
+      <button type="button" class="layer-btn" data-act="down" title="Send backward" aria-label="Send backward"${canDown ? '' : ' disabled'}>↓</button>
+      <button type="button" class="layer-btn layer-del" data-act="del" title="Remove this image" aria-label="Remove this image">×</button>
+    </div>`;
+  }
+
+  // Update the tabs, the picture, the layer list and the size slider.
   function syncUI() {
     for (const tab of tabs) {
       const sideKey = tab.dataset.side;
       const on = sideKey === activeSide;
       tab.classList.toggle('active', on);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
-      tab.classList.toggle('has-design', !!designs[sideKey].img);
+      tab.classList.toggle('has-design', designs[sideKey].layers.length > 0);
     }
     designStage.classList.toggle('side-back', activeSide === 'back');
     designTarget.textContent = activeSide === 'back' ? 'Back' : 'Front';
 
-    const d = designs[activeSide];
-    if (d.img) {
-      if (stickerImg.getAttribute('src') !== d.url) stickerImg.src = d.url;
-      emptyEl.classList.add('hidden');
-      sticker.classList.remove('hidden');
-      updateSticker();
-      controlsBox.classList.remove('hidden');
-      thumb.src = d.url;
-      nameEl.textContent = d.fileName;
-      const pct = Math.round(d.size * 100);
+    const d = activeDesign();
+    const hasLayers = d.layers.length > 0;
+    const layer = selectedLayer();
+    emptyEl.classList.toggle('hidden', hasLayers);
+    controlsBox.classList.toggle('hidden', !hasLayers || !layer);
+    layerBox.classList.toggle('hidden', !hasLayers);
+
+    if (hasLayers) {
+      layerCount.textContent = String(d.layers.length);
+      let rows = '';
+      // Top layer first in the list.
+      for (let i = d.layers.length - 1; i >= 0; i--) {
+        rows += layerRowHtml(d.layers[i], i, d.layers.length, d.layers[i].id === d.selectedId);
+      }
+      layerListEl.innerHTML = rows;
+    } else {
+      layerCount.textContent = '0';
+      layerListEl.innerHTML = '';
+    }
+
+    if (layer) {
+      const pct = Math.round(layer.size * 100);
       sizeInput.value = String(pct);
       sizeVal.textContent = `${pct}%`;
     } else {
-      sticker.classList.add('hidden');
-      stickerImg.removeAttribute('src');
-      emptyEl.classList.remove('hidden');
-      emptyEl.textContent = 'Add an image';
-      controlsBox.classList.add('hidden');
-      thumb.removeAttribute('src');
-      nameEl.textContent = '';
       sizeInput.value = '100';
       sizeVal.textContent = '100%';
     }
   }
 
-  function refreshDesign(sideKey) {
-    applyStickerSize(sideKey);
-    redrawLayout(sideKey);
+  function refreshActiveSide() {
+    redrawLayout(activeSide);
+    buildStickers();
     syncUI();
   }
+
+  function selectLayer(id) {
+    const d = activeDesign();
+    if (d.selectedId === id) return;
+    d.selectedId = id;
+    for (const el of Array.from(stickerLayerEl.children)) {
+      el.classList.toggle('selected', el.dataset.id === id);
+    }
+    syncUI();
+  }
+
+  function removeLayer(sideKey, id) {
+    const d = designs[sideKey];
+    const idx = d.layers.findIndex(l => l.id === id);
+    if (idx < 0) return;
+    const [removed] = d.layers.splice(idx, 1);
+    if (removed.url) URL.revokeObjectURL(removed.url);
+    if (d.selectedId === id) {
+      const next = d.layers[Math.min(idx, d.layers.length - 1)] || null;
+      d.selectedId = next ? next.id : null;
+    }
+    fileInput.value = '';
+    errorEl.classList.add('hidden');
+    redrawLayout(sideKey);
+    if (sideKey === activeSide) {
+      buildStickers();
+    }
+    syncUI();
+  }
+
+  function moveLayer(sideKey, id, dir) {
+    const d = designs[sideKey];
+    const idx = d.layers.findIndex(l => l.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= d.layers.length) return;
+    [d.layers[idx], d.layers[j]] = [d.layers[j], d.layers[idx]];
+    redrawLayout(sideKey);
+    if (sideKey === activeSide) buildStickers();
+    syncUI();
+  }
+
+  layerListEl.addEventListener('click', (e) => {
+    const row = e.target.closest('.layer-row');
+    if (!row) return;
+    const id = row.dataset.id;
+    const btn = e.target.closest('button.layer-btn');
+    if (!btn) {
+      selectLayer(id);
+      return;
+    }
+    const act = btn.dataset.act;
+    if (act === 'up') moveLayer(activeSide, id, 1);
+    else if (act === 'down') moveLayer(activeSide, id, -1);
+    else if (act === 'del') removeLayer(activeSide, id);
+  });
 
   function switchSide(sideKey) {
     if (sideKey === activeSide) return;
     activeSide = sideKey;
-    if (designs[sideKey].img) {
-      ensurePrintDecals();
-      applyStickerSize(sideKey);
-      redrawLayout(sideKey);
+    const d = activeDesign();
+    if (d.layers.length && !d.layers.some(l => l.id === d.selectedId)) {
+      d.selectedId = d.layers[d.layers.length - 1].id;
     }
+    if (d.layers.length) ensureDecal(sideKey);
+    buildStickers();
     syncUI();
     faceSide(sideKey);
     controls.autoRotate = false;
@@ -359,63 +475,55 @@ async function startViewer() {
     tab.addEventListener('click', () => switchSide(tab.dataset.side));
   }
 
-  // Drag the sticker inside the print area.
+  // Drag a sticker anywhere on the T-shirt picture.
   let drag = null;
 
-  sticker.addEventListener('pointerdown', (e) => {
+  function onStickerDown(e, layerId, el) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (!designs[activeSide].img) return;
+    const sideKey = activeSide;
+    const layer = layerById(sideKey, layerId);
+    if (!layer) return;
     e.preventDefault();
-    const rect = designArea.getBoundingClientRect();
+    selectLayer(layerId);
+    const rect = designStage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const d = designs[activeSide];
     drag = {
-      id: e.pointerId,
+      pointerId: e.pointerId,
+      sideKey,
+      layerId,
+      el,
       rect,
-      // Pointer offset from the sticker center, in print area fractions.
-      dx: (e.clientX - rect.left) / rect.width - d.cx,
-      dy: (e.clientY - rect.top) / rect.height - d.cy
+      // Pointer offset from the sticker center, in stage fractions.
+      dx: (e.clientX - rect.left) / rect.width - layer.cx,
+      dy: (e.clientY - rect.top) / rect.height - layer.cy
     };
-    try { sticker.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    sticker.classList.add('dragging');
-  });
-
-  sticker.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const r = drag.rect;
-    const d = designs[activeSide];
-    d.cx = (e.clientX - r.left) / r.width - drag.dx;
-    d.cy = (e.clientY - r.top) / r.height - drag.dy;
-    applyStickerSize(activeSide);
-    updateSticker();
-    redrawLayout(activeSide);
-  });
-
-  function endDrag(e) {
-    if (!drag || (e && e.pointerId !== drag.id)) return;
-    drag = null;
-    sticker.classList.remove('dragging');
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    el.classList.add('dragging');
   }
 
-  sticker.addEventListener('pointerup', endDrag);
-  sticker.addEventListener('pointercancel', endDrag);
-  sticker.addEventListener('lostpointercapture', endDrag);
+  function onStickerMove(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const layer = layerById(drag.sideKey, drag.layerId);
+    if (!layer) return;
+    const r = drag.rect;
+    layer.cx = (e.clientX - r.left) / r.width - drag.dx;
+    layer.cy = (e.clientY - r.top) / r.height - drag.dy;
+    applyLayerSize(layer);
+    placeStickerEl(drag.el, layer);
+    redrawLayout(drag.sideKey);
+  }
+
+  function onStickerUp(e) {
+    if (!drag || (e && e.pointerId !== drag.pointerId)) return;
+    if (drag.el) drag.el.classList.remove('dragging');
+    drag = null;
+  }
 
   /* ----- Upload / size / remove (for the active side) ----- */
 
   function showError(text) {
     errorEl.textContent = text;
     errorEl.classList.remove('hidden');
-  }
-
-  function clearDesign(sideKey) {
-    const d = designs[sideKey];
-    if (d.url) URL.revokeObjectURL(d.url);
-    Object.assign(d, emptyDesign());
-    redrawLayout(sideKey);
-    fileInput.value = '';
-    errorEl.classList.add('hidden');
-    refreshDesign(sideKey);
   }
 
   fileInput.addEventListener('change', () => {
@@ -433,7 +541,7 @@ async function startViewer() {
       return;
     }
 
-    // The image goes on the side that is open in the editor now.
+    // The image becomes a new layer on the side that is open in the editor now.
     const sideKey = activeSide;
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -444,17 +552,15 @@ async function startViewer() {
         return;
       }
       const d = designs[sideKey];
-      if (d.url) URL.revokeObjectURL(d.url);
-      d.img = img;
-      d.url = url;
-      d.fileName = file.name;
-      d.aspect = img.naturalWidth / img.naturalHeight;
-      d.size = 1;
-      d.cx = 0.5;
-      d.cy = 0.5;
+      const layer = makeLayer(img, url, file.name);
+      applyLayerSize(layer);
+      d.layers.push(layer);
+      d.selectedId = layer.id;
       fileInput.value = '';
-      ensurePrintDecals();
-      refreshDesign(sideKey);
+      ensureDecal(sideKey);
+      redrawLayout(sideKey);
+      if (sideKey === activeSide) buildStickers();
+      syncUI();
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -464,16 +570,20 @@ async function startViewer() {
   });
 
   sizeInput.addEventListener('input', () => {
-    const d = designs[activeSide];
-    if (!d.img) return;
-    d.size = Number(sizeInput.value) / 100;
+    const layer = selectedLayer();
+    if (!layer) return;
+    layer.size = Number(sizeInput.value) / 100;
     sizeVal.textContent = `${sizeInput.value}%`;
-    applyStickerSize(activeSide);
-    updateSticker();
+    applyLayerSize(layer);
+    const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
+    if (el) placeStickerEl(el, layer);
     redrawLayout(activeSide);
   });
 
-  removeBtn.addEventListener('click', () => clearDesign(activeSide));
+  removeBtn.addEventListener('click', () => {
+    const d = activeDesign();
+    if (d.selectedId) removeLayer(activeSide, d.selectedId);
+  });
 
   spinToggle.addEventListener('click', () => {
     controls.autoRotate = !controls.autoRotate;
@@ -556,18 +666,19 @@ async function startViewer() {
   });
 
   setupPrintSides();
-  for (const sideKey of SIDES) applyStickerSize(sideKey);
 
   resize();
   resetCamera();
   animate();
   setOverlay('');
 
-  // If the user picked an image while the model was loading, show it now.
-  if (designs.front.img || designs.back.img) {
-    ensurePrintDecals();
-    refreshDesign(activeSide);
+  // If the user added images while the model was loading, show them now.
+  for (const sideKey of SIDES) {
+    for (const layer of designs[sideKey].layers) applyLayerSize(layer);
+    if (designs[sideKey].layers.length) ensureDecal(sideKey);
   }
+  if (designs[activeSide].layers.length) buildStickers();
+  syncUI();
 }
 
 async function init() {
