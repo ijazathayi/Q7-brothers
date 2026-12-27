@@ -1,6 +1,7 @@
 import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken, subscribeLiveSync } from './api.js';
 import { initImageLoaders } from './img-loader.js';
+import { initPasswordToggles } from './password-toggle.js';
 import {
   state,
   formatMoney,
@@ -924,7 +925,7 @@ function finishSignedIn(user) {
   afterLoginAction = null;
   closeModal('accountModal');
   if (next) next();
-  else openAccountModal();
+  // No pending action: stay on the home page after sign-in.
 }
 
 async function applyCouponCode(code) {
@@ -1020,6 +1021,8 @@ function renderAuthForm(body, mode, notice = '') {
       </form>
     `}
   `;
+
+  initPasswordToggles(body);
 
   $('tabLogin').addEventListener('click', () => renderAuthForm(body, 'login', notice));
   $('tabReg').addEventListener('click', () => renderAuthForm(body, 'register', notice));

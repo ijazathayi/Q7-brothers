@@ -1,6 +1,7 @@
 import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken } from './api.js';
 import { initImageLoaders } from './img-loader.js';
+import { initPasswordToggles } from './password-toggle.js';
 import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -292,6 +293,7 @@ function renderTab(tab) {
         </form>
       </div>
     `;
+    initPasswordToggles(c);
 
     $('profileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -342,10 +344,9 @@ function wireEvents() {
         password: $('loginPass').value
       });
       setAuthToken(token, refresh_token);
-      currentUser = user;
-      await loadUserData();
-      showDashboard();
       toast(`Welcome back, ${user.name}!`, 'success');
+      // Go to the home page after sign-in.
+      window.location.href = './index.html';
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -367,10 +368,9 @@ function wireEvents() {
         return;
       }
       setAuthToken(res.token, res.refresh_token);
-      currentUser = res.user;
-      await loadUserData();
-      showDashboard();
       toast('Account created! Welcome to Q7 Brothers.', 'success');
+      // Go to the home page after sign-up.
+      window.location.href = './index.html';
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -404,6 +404,7 @@ async function loadUserData() {
 async function init() {
   initImageLoaders();
   wireEvents();
+  initPasswordToggles();
   if (!getAuthToken()) {
     showAuth();
     return;
