@@ -1,5 +1,6 @@
 import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken, subscribeLiveSync } from './api.js';
+import { initImageLoaders } from './img-loader.js';
 import {
   state,
   formatMoney,
@@ -1257,6 +1258,7 @@ function wireEvents() {
 // ==================== INITIALIZATION + REAL-TIME DB SYNC ====================
 
 async function init() {
+  initImageLoaders();
   wireEvents();
   renderCartBadge();
   renderWishlistBadge();

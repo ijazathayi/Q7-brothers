@@ -1,5 +1,6 @@
 import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken } from './api.js';
+import { initImageLoaders } from './img-loader.js';
 import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -401,6 +402,7 @@ async function loadUserData() {
 }
 
 async function init() {
+  initImageLoaders();
   wireEvents();
   if (!getAuthToken()) {
     showAuth();
