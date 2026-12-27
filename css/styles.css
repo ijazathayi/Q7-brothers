@@ -1719,7 +1719,7 @@ button, input, select, textarea {
 
 .editor-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 320px) minmax(200px, 240px);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 480px) minmax(185px, 205px);
   grid-template-areas: "stage edit upload";
   gap: 18px;
   align-items: start;
@@ -1818,48 +1818,112 @@ button, input, select, textarea {
   gap: 16px;
 }
 
-/* Flat T-shirt front with the print area where the sticker is placed */
+/* Edit panel: Front / Back tabs + flat T-shirt picture with the print area */
+.editor-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.editor-panel-head h3 { margin-bottom: 0; }
+
+.side-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.side-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 6px 15px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.side-tab:hover { color: var(--text); }
+
+.side-tab.active {
+  background: var(--gold);
+  color: #09090b;
+}
+
+.side-tab.has-design::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+}
+
+.side-tab.active.has-design::after { background: #09090b; }
+
+.target-side { color: var(--gold-bright); }
+
 .design-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 220 / 240;
+  aspect-ratio: 620 / 680;
   margin-top: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: radial-gradient(circle at 50% 42%, #262630 0%, #17171d 66%, #111115 100%);
+  overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.tee-outline {
+.tee-photo {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: #23232c;
-  stroke: #3c3c48;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+  background-image: url('../assets/tee-front.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+}
+
+.design-stage.side-back .tee-photo {
+  background-image: url('../assets/tee-back.png');
 }
 
 .design-area {
   position: absolute;
-  left: 50%;
-  top: 17%;
-  width: 62%;
-  aspect-ratio: 0.87;
-  transform: translateX(-50%);
-  border: 1.5px dashed rgba(232, 184, 56, 0.55);
+  left: 32.54%;
+  top: 26.55%;
+  width: 34.92%;
+  height: 36.47%;
+  border: 1.5px dashed rgba(232, 184, 56, 0.65);
   border-radius: 6px;
   background: rgba(232, 184, 56, 0.05);
 }
 
 .design-area-label {
   position: absolute;
-  top: 5px;
-  left: 7px;
-  font-size: 8.5px;
+  top: 4px;
+  left: 5px;
+  font-size: 8px;
   font-weight: 800;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(232, 184, 56, 0.75);
+  color: rgba(232, 184, 56, 0.8);
   pointer-events: none;
   z-index: 0;
 }
@@ -1869,9 +1933,9 @@ button, input, select, textarea {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 8px;
+  padding: 6px;
   text-align: center;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 600;
   color: var(--text-muted);
   pointer-events: none;
@@ -2016,13 +2080,13 @@ button, input, select, textarea {
   .about-img-sub { transform: none; }
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1180px) {
   .editor-grid {
     grid-template-columns: 1fr;
     grid-template-areas: "stage" "upload" "edit";
   }
   .stage-canvas { height: min(60vh, 480px); min-height: 300px; }
-  .design-stage { max-width: 360px; margin-left: auto; margin-right: auto; }
+  .design-stage { max-width: 430px; margin-left: auto; margin-right: auto; }
 }
 
 @media (max-width: 640px) {

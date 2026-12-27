@@ -5,7 +5,7 @@ const editor = document.getElementById('customEditor');
 
 const MODEL_URL = './assets/models/tshirt/tshirt.glb';
 
-// Print area on the shirt front, as a fraction of the shirt size.
+// Print area on the shirt, as a fraction of the shirt size (front and back).
 const PRINT_W = 0.38;
 const PRINT_H = 0.42;
 const PRINT_CENTER_Y = 0.56;
@@ -72,10 +72,14 @@ async function startViewer() {
   const removeBtn = document.getElementById('removeDesign');
   const thumb = document.getElementById('designThumb');
   const nameEl = document.getElementById('designName');
+  const designStage = document.getElementById('designStage');
   const designArea = document.getElementById('designArea');
   const sticker = document.getElementById('designSticker');
   const stickerImg = document.getElementById('designStickerImg');
   const emptyEl = document.getElementById('designEmpty');
+  const designTarget = document.getElementById('designTarget');
+  const tabs = [document.getElementById('tabFront'), document.getElementById('tabBack')];
+  const SIDES = ['front', 'back'];
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -118,34 +122,25 @@ async function startViewer() {
     side: THREE.DoubleSide
   });
 
-  // The design is drawn on this 2D canvas. The canvas is the texture of one
-  // decal that covers the whole print area, so moving the sticker on the 2D
-  // editor updates the shirt at once, with no rebuild.
-  const layoutCanvas = document.createElement('canvas');
-  layoutCanvas.width = LAYOUT_W;
-  layoutCanvas.height = Math.round(LAYOUT_W / 0.87);
-
-  const decalMaterial = new THREE.MeshStandardMaterial({
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-    roughness: 0.9,
-    metalness: 0.0
-  });
-
-  // Design state. cx, cy: sticker center as a fraction of the print area.
-  // wFrac, hFrac: sticker size as a fraction of the print area.
-  const design = { img: null, url: '', aspect: 1, size: 1, cx: 0.5, cy: 0.5, wFrac: 0, hFrac: 0 };
+  // Each side of the shirt has a 2D layout canvas. The canvas is the texture of
+  // one decal that covers the whole print area of that side, so moving the
+  // sticker on the 2D editor updates the shirt at once, with no rebuild.
+  function emptyDesign() {
+    return { img: null, url: '', fileName: '', aspect: 1, size: 1, cx: 0.5, cy: 0.5, wFrac: 0, hFrac: 0 };
+  }
+  const designs = { front: emptyDesign(), back: emptyDesign() };
+  let activeSide = 'front';
+  const printSides = {
+    front: { canvas: document.createElement('canvas'), texture: null, material: null },
+    back: { canvas: document.createElement('canvas'), texture: null, material: null }
+  };
+  for (const s of SIDES) printSides[s].canvas.width = LAYOUT_W;
   let printAspect = 0.87;
 
   let holder = null;
   let modelBounds = null;
   let decalTargets = [];
-  let decalMeshes = [];
   let decalBuilt = false;
-  let layoutTexture = null;
   let baseDistance = 5;
 
   function setOverlay(text) {
@@ -179,119 +174,207 @@ async function startViewer() {
     camera.updateProjectionMatrix();
   }
 
-  function resetCamera() {
+  // Turn the 3D shirt to show the side that is being edited.
+  function faceSide(side) {
+    if (!modelBounds) return;
     controls.target.set(0, 0, 0);
-    camera.position.set(0, 0, baseDistance);
+    camera.position.set(0, 0, side === 'back' ? -baseDistance : baseDistance);
     controls.update();
   }
 
-  /* ----- Print-area decal on the 3D shirt (built once) ----- */
+  function resetCamera() {
+    controls.target.set(0, 0, 0);
+    camera.position.set(0, 0, activeSide === 'back' ? -baseDistance : baseDistance);
+    controls.update();
+  }
 
-  function ensurePrintDecal() {
+  /* ----- Print-area decals on the 3D shirt (built once) ----- */
+
+  function setupPrintSides() {
+    const size = modelBounds.getSize(new THREE.Vector3());
+    printAspect = (size.x * PRINT_W) / (size.y * PRINT_H);
+    const hPx = Math.round(LAYOUT_W / printAspect);
+    for (const sideKey of SIDES) {
+      const side = printSides[sideKey];
+      side.canvas.height = hPx;
+      const tex = new THREE.CanvasTexture(side.canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      side.texture = tex;
+      side.material = new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+        roughness: 0.9,
+        metalness: 0.0
+      });
+    }
+  }
+
+  function ensurePrintDecals() {
     if (decalBuilt || !modelBounds) return;
     scene.updateMatrixWorld(true);
 
     const size = modelBounds.getSize(new THREE.Vector3());
     const printW = size.x * PRINT_W;
     const printH = size.y * PRINT_H;
-    printAspect = printW / printH;
-    layoutCanvas.height = Math.round(LAYOUT_W / printAspect);
-    designArea.style.aspectRatio = String(printAspect);
-
-    layoutTexture = new THREE.CanvasTexture(layoutCanvas);
-    layoutTexture.colorSpace = THREE.SRGBColorSpace;
-    layoutTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    decalMaterial.map = layoutTexture;
-    decalMaterial.needsUpdate = true;
-
     const chestY = modelBounds.min.y + size.y * PRINT_CENTER_Y;
-    const position = new THREE.Vector3(0, chestY, modelBounds.max.z + 0.001);
-    const orientation = new THREE.Euler(0, 0, 0);
-    const box = new THREE.Vector3(printW, printH, Math.max(size.z * 0.5, 0.05));
+    const depth = Math.max(size.z * 0.5, 0.05);
 
-    for (const mesh of decalTargets) {
-      const geo = new DecalGeometry(mesh, position, orientation, box);
-      if (!geo.attributes.position || geo.attributes.position.count === 0) {
-        geo.dispose();
-        continue;
+    const configs = [
+      { side: 'front', z: modelBounds.max.z + 0.001, rotY: 0 },
+      { side: 'back', z: modelBounds.min.z - 0.001, rotY: Math.PI }
+    ];
+
+    for (const cfg of configs) {
+      const position = new THREE.Vector3(0, chestY, cfg.z);
+      const orientation = new THREE.Euler(0, cfg.rotY, 0);
+      const box = new THREE.Vector3(printW, printH, depth);
+      for (const mesh of decalTargets) {
+        const geo = new DecalGeometry(mesh, position, orientation, box);
+        if (!geo.attributes.position || geo.attributes.position.count === 0) {
+          geo.dispose();
+          continue;
+        }
+        // DecalGeometry outputs vertices in world space, so the decal goes on the scene.
+        const decal = new THREE.Mesh(geo, printSides[cfg.side].material);
+        decal.renderOrder = 2;
+        decal.frustumCulled = false;
+        scene.add(decal);
       }
-      // DecalGeometry outputs vertices in world space, so the decal goes on the scene.
-      const decal = new THREE.Mesh(geo, decalMaterial);
-      decal.renderOrder = 2;
-      decal.frustumCulled = false;
-      scene.add(decal);
-      decalMeshes.push(decal);
     }
     decalBuilt = true;
-    redrawLayout();
+    redrawLayout('front');
+    redrawLayout('back');
   }
 
   /* ----- 2D editor: sticker placement ----- */
 
-  function applyStickerSize() {
-    const aspect = design.aspect || 1;
-    let w = STICKER_BASE * design.size;
+  function applyStickerSize(sideKey) {
+    const d = designs[sideKey];
+    const aspect = d.aspect || 1;
+    let w = STICKER_BASE * d.size;
     let h = w * printAspect / aspect;
     const m = Math.max(w, h);
     if (m > 1) {
       w /= m;
       h /= m;
     }
-    design.wFrac = w;
-    design.hFrac = h;
-    design.cx = clamp(design.cx, w / 2, 1 - w / 2);
-    design.cy = clamp(design.cy, h / 2, 1 - h / 2);
+    d.wFrac = w;
+    d.hFrac = h;
+    d.cx = clamp(d.cx, w / 2, 1 - w / 2);
+    d.cy = clamp(d.cy, h / 2, 1 - h / 2);
   }
 
   function updateSticker() {
-    if (!design.img) return;
-    emptyEl.classList.add('hidden');
-    sticker.classList.remove('hidden');
-    sticker.style.width = `${design.wFrac * 100}%`;
-    sticker.style.left = `${design.cx * 100}%`;
-    sticker.style.top = `${design.cy * 100}%`;
+    const d = designs[activeSide];
+    if (!d.img) return;
+    sticker.style.width = `${d.wFrac * 100}%`;
+    sticker.style.left = `${d.cx * 100}%`;
+    sticker.style.top = `${d.cy * 100}%`;
   }
 
-  function redrawLayout() {
-    const ctx = layoutCanvas.getContext('2d');
-    ctx.clearRect(0, 0, layoutCanvas.width, layoutCanvas.height);
-    if (design.img) {
-      const W = layoutCanvas.width;
-      const H = layoutCanvas.height;
+  function redrawLayout(sideKey) {
+    const ps = printSides[sideKey];
+    const d = designs[sideKey];
+    const ctx = ps.canvas.getContext('2d');
+    ctx.clearRect(0, 0, ps.canvas.width, ps.canvas.height);
+    if (d.img) {
+      const W = ps.canvas.width;
+      const H = ps.canvas.height;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(
-        design.img,
-        (design.cx - design.wFrac / 2) * W,
-        (design.cy - design.hFrac / 2) * H,
-        design.wFrac * W,
-        design.hFrac * H
+        d.img,
+        (d.cx - d.wFrac / 2) * W,
+        (d.cy - d.hFrac / 2) * H,
+        d.wFrac * W,
+        d.hFrac * H
       );
     }
-    if (layoutTexture) layoutTexture.needsUpdate = true;
+    if (ps.texture) ps.texture.needsUpdate = true;
   }
 
-  function refreshDesign() {
-    applyStickerSize();
-    updateSticker();
-    redrawLayout();
+  // Update tabs, the 2D shirt picture, the sticker and the right panel to match the active side.
+  function syncUI() {
+    for (const tab of tabs) {
+      const sideKey = tab.dataset.side;
+      const on = sideKey === activeSide;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.classList.toggle('has-design', !!designs[sideKey].img);
+    }
+    designStage.classList.toggle('side-back', activeSide === 'back');
+    designTarget.textContent = activeSide === 'back' ? 'Back' : 'Front';
+
+    const d = designs[activeSide];
+    if (d.img) {
+      if (stickerImg.getAttribute('src') !== d.url) stickerImg.src = d.url;
+      emptyEl.classList.add('hidden');
+      sticker.classList.remove('hidden');
+      updateSticker();
+      controlsBox.classList.remove('hidden');
+      thumb.src = d.url;
+      nameEl.textContent = d.fileName;
+      const pct = Math.round(d.size * 100);
+      sizeInput.value = String(pct);
+      sizeVal.textContent = `${pct}%`;
+    } else {
+      sticker.classList.add('hidden');
+      stickerImg.removeAttribute('src');
+      emptyEl.classList.remove('hidden');
+      emptyEl.textContent = 'Add an image';
+      controlsBox.classList.add('hidden');
+      thumb.removeAttribute('src');
+      nameEl.textContent = '';
+      sizeInput.value = '100';
+      sizeVal.textContent = '100%';
+    }
+  }
+
+  function refreshDesign(sideKey) {
+    applyStickerSize(sideKey);
+    redrawLayout(sideKey);
+    syncUI();
+  }
+
+  function switchSide(sideKey) {
+    if (sideKey === activeSide) return;
+    activeSide = sideKey;
+    if (designs[sideKey].img) {
+      ensurePrintDecals();
+      applyStickerSize(sideKey);
+      redrawLayout(sideKey);
+    }
+    syncUI();
+    faceSide(sideKey);
+    controls.autoRotate = false;
+    spinToggle.textContent = 'Start Rotation';
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => switchSide(tab.dataset.side));
   }
 
   // Drag the sticker inside the print area.
   let drag = null;
 
   sticker.addEventListener('pointerdown', (e) => {
-    if (!design.img) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!designs[activeSide].img) return;
     e.preventDefault();
     const rect = designArea.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    const d = designs[activeSide];
     drag = {
       id: e.pointerId,
       rect,
       // Pointer offset from the sticker center, in print area fractions.
-      dx: (e.clientX - rect.left) / rect.width - design.cx,
-      dy: (e.clientY - rect.top) / rect.height - design.cy
+      dx: (e.clientX - rect.left) / rect.width - d.cx,
+      dy: (e.clientY - rect.top) / rect.height - d.cy
     };
     try { sticker.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     sticker.classList.add('dragging');
@@ -300,9 +383,12 @@ async function startViewer() {
   sticker.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const r = drag.rect;
-    design.cx = (e.clientX - r.left) / r.width - drag.dx;
-    design.cy = (e.clientY - r.top) / r.height - drag.dy;
-    refreshDesign();
+    const d = designs[activeSide];
+    d.cx = (e.clientX - r.left) / r.width - drag.dx;
+    d.cy = (e.clientY - r.top) / r.height - drag.dy;
+    applyStickerSize(activeSide);
+    updateSticker();
+    redrawLayout(activeSide);
   });
 
   function endDrag(e) {
@@ -315,33 +401,21 @@ async function startViewer() {
   sticker.addEventListener('pointercancel', endDrag);
   sticker.addEventListener('lostpointercapture', endDrag);
 
-  /* ----- Upload / size / remove ----- */
+  /* ----- Upload / size / remove (for the active side) ----- */
 
   function showError(text) {
     errorEl.textContent = text;
     errorEl.classList.remove('hidden');
   }
 
-  function clearDesign() {
-    if (design.url) URL.revokeObjectURL(design.url);
-    design.img = null;
-    design.url = '';
-    design.aspect = 1;
-    design.size = 1;
-    design.cx = 0.5;
-    design.cy = 0.5;
-    design.wFrac = 0;
-    design.hFrac = 0;
-    redrawLayout();
-    sticker.classList.add('hidden');
-    stickerImg.removeAttribute('src');
-    emptyEl.classList.remove('hidden');
-    controlsBox.classList.add('hidden');
+  function clearDesign(sideKey) {
+    const d = designs[sideKey];
+    if (d.url) URL.revokeObjectURL(d.url);
+    Object.assign(d, emptyDesign());
+    redrawLayout(sideKey);
     fileInput.value = '';
-    thumb.removeAttribute('src');
-    nameEl.textContent = '';
-    sizeInput.value = '100';
-    sizeVal.textContent = '100%';
+    errorEl.classList.add('hidden');
+    refreshDesign(sideKey);
   }
 
   fileInput.addEventListener('change', () => {
@@ -359,6 +433,8 @@ async function startViewer() {
       return;
     }
 
+    // The image goes on the side that is open in the editor now.
+    const sideKey = activeSide;
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -367,23 +443,18 @@ async function startViewer() {
         showError('This image cannot be read. Try another file.');
         return;
       }
-      if (design.url) URL.revokeObjectURL(design.url);
-      design.img = img;
-      design.url = url;
-      design.aspect = img.naturalWidth / img.naturalHeight;
-      design.size = 1;
-      design.cx = 0.5;
-      design.cy = 0.5;
-
-      stickerImg.src = url;
-      thumb.src = url;
-      nameEl.textContent = file.name;
-      sizeInput.value = '100';
-      sizeVal.textContent = '100%';
-      controlsBox.classList.remove('hidden');
-
-      ensurePrintDecal();
-      refreshDesign();
+      const d = designs[sideKey];
+      if (d.url) URL.revokeObjectURL(d.url);
+      d.img = img;
+      d.url = url;
+      d.fileName = file.name;
+      d.aspect = img.naturalWidth / img.naturalHeight;
+      d.size = 1;
+      d.cx = 0.5;
+      d.cy = 0.5;
+      fileInput.value = '';
+      ensurePrintDecals();
+      refreshDesign(sideKey);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -393,12 +464,16 @@ async function startViewer() {
   });
 
   sizeInput.addEventListener('input', () => {
-    design.size = Number(sizeInput.value) / 100;
+    const d = designs[activeSide];
+    if (!d.img) return;
+    d.size = Number(sizeInput.value) / 100;
     sizeVal.textContent = `${sizeInput.value}%`;
-    refreshDesign();
+    applyStickerSize(activeSide);
+    updateSticker();
+    redrawLayout(activeSide);
   });
 
-  removeBtn.addEventListener('click', clearDesign);
+  removeBtn.addEventListener('click', () => clearDesign(activeSide));
 
   spinToggle.addEventListener('click', () => {
     controls.autoRotate = !controls.autoRotate;
@@ -418,6 +493,8 @@ async function startViewer() {
     controls.update();
     renderer.render(scene, camera);
   }
+
+  syncUI();
 
   /* ----- Load the GLB model ----- */
 
@@ -471,13 +548,6 @@ async function startViewer() {
 
   modelBounds = new THREE.Box3().setFromObject(holder);
 
-  // Match the 2D print area shape with the print area on the 3D shirt.
-  {
-    const size = modelBounds.getSize(new THREE.Vector3());
-    printAspect = (size.x * PRINT_W) / (size.y * PRINT_H);
-    designArea.style.aspectRatio = String(printAspect);
-  }
-
   decalTargets = [];
   model.traverse((obj) => {
     if (obj.isMesh && obj.geometry && obj.geometry.attributes.position && obj.geometry.attributes.normal) {
@@ -485,15 +555,18 @@ async function startViewer() {
     }
   });
 
+  setupPrintSides();
+  for (const sideKey of SIDES) applyStickerSize(sideKey);
+
   resize();
   resetCamera();
   animate();
   setOverlay('');
 
   // If the user picked an image while the model was loading, show it now.
-  if (design.img) {
-    ensurePrintDecal();
-    refreshDesign();
+  if (designs.front.img || designs.back.img) {
+    ensurePrintDecals();
+    refreshDesign(activeSide);
   }
 }
 
