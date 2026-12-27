@@ -151,6 +151,7 @@ function applySettings() {
   $('footerCopy').textContent = s.footer_text || '© 2026 Q7 Brothers Apparel.';
   $('aboutHeading').textContent = s.about_heading || 'Built for Brothers Who Lead';
   $('aboutText').textContent = s.about_text || '';
+  applyOwnerInfo(s);
 
   const instaHandle = s.instagram_handle || '@q7_brothers';
   const instaUrl = s.instagram_url || 'https://instagram.com/q7_brothers';
@@ -170,6 +171,42 @@ function applySettings() {
     $('maintenanceOverlay').classList.remove('hidden');
   } else {
     $('maintenanceOverlay').classList.add('hidden');
+  }
+}
+
+// Owner card in the About section. It stays hidden until the owner details are filled in.
+function applyOwnerInfo(s) {
+  const card = $('ownerCard');
+  if (!card) return;
+  const ownerName = String(s.owner_name || '').trim();
+  const ownerTitle = String(s.owner_title || '').trim();
+  const ownerBio = String(s.owner_bio || '').trim();
+  const rawImage = String(s.owner_image || '').trim();
+  const ownerImage = /^(\/uploads\/|https?:\/\/)/.test(rawImage) ? mediaUrl(rawImage) : '';
+  const hasOwner = Boolean(ownerName || ownerTitle || ownerBio || ownerImage);
+  card.classList.toggle('hidden', !hasOwner);
+  if (!hasOwner) return;
+
+  const nameEl = $('ownerName');
+  nameEl.textContent = ownerName || 'Owner';
+  nameEl.classList.toggle('hidden', !ownerName && !ownerTitle && !ownerBio);
+
+  const titleEl = $('ownerTitle');
+  titleEl.textContent = ownerTitle;
+  titleEl.classList.toggle('hidden', !ownerTitle);
+
+  const bioEl = $('ownerBio');
+  bioEl.textContent = ownerBio;
+  bioEl.classList.toggle('hidden', !ownerBio);
+
+  const imgEl = $('ownerImage');
+  if (ownerImage) {
+    imgEl.src = ownerImage;
+    imgEl.alt = ownerName ? `${ownerName} — Q7 Brothers owner` : 'Q7 Brothers owner';
+    imgEl.classList.remove('hidden');
+  } else {
+    imgEl.removeAttribute('src');
+    imgEl.classList.add('hidden');
   }
 }
 
