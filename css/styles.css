@@ -1719,16 +1719,26 @@ button, input, select, textarea {
 
 .editor-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 320px) minmax(200px, 240px);
+  grid-template-areas: "stage edit upload";
+  gap: 18px;
   align-items: start;
 }
 
 .editor-stage {
+  grid-area: stage;
   background: var(--bg-card);
   border: 1px solid var(--border-gold);
   border-radius: 18px;
   overflow: hidden;
+}
+
+.editor-edit {
+  grid-area: edit;
+}
+
+.editor-upload {
+  grid-area: upload;
 }
 
 .stage-canvas {
@@ -1806,6 +1816,95 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Flat T-shirt front with the print area where the sticker is placed */
+.design-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 220 / 240;
+  margin-top: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tee-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: #23232c;
+  stroke: #3c3c48;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.design-area {
+  position: absolute;
+  left: 50%;
+  top: 17%;
+  width: 62%;
+  aspect-ratio: 0.87;
+  transform: translateX(-50%);
+  border: 1.5px dashed rgba(232, 184, 56, 0.55);
+  border-radius: 6px;
+  background: rgba(232, 184, 56, 0.05);
+}
+
+.design-area-label {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(232, 184, 56, 0.75);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.design-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.design-sticker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  z-index: 1;
+  border-radius: 3px;
+}
+
+.design-sticker img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+
+.design-sticker:hover {
+  outline: 1.5px dashed rgba(232, 184, 56, 0.5);
+  outline-offset: 3px;
+}
+
+.design-sticker.dragging {
+  cursor: grabbing;
+  outline: 1.5px dashed var(--gold-bright);
+  outline-offset: 3px;
 }
 
 .editor-panel {
@@ -1917,9 +2016,13 @@ button, input, select, textarea {
   .about-img-sub { transform: none; }
 }
 
-@media (max-width: 900px) {
-  .editor-grid { grid-template-columns: 1fr; }
+@media (max-width: 1000px) {
+  .editor-grid {
+    grid-template-columns: 1fr;
+    grid-template-areas: "stage" "upload" "edit";
+  }
   .stage-canvas { height: min(60vh, 480px); min-height: 300px; }
+  .design-stage { max-width: 360px; margin-left: auto; margin-right: auto; }
 }
 
 @media (max-width: 640px) {

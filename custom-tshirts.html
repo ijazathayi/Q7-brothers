@@ -44,7 +44,7 @@
         <div>
           <span class="eyebrow">STAFF ONLY</span>
           <h1 class="section-title">Custom T-Shirts Editor</h1>
-          <p class="section-subtitle">Upload an image and see it on the 3D T-shirt.</p>
+          <p class="section-subtitle">Upload an image, place it in the print area, and check it on the 3D T-shirt.</p>
         </div>
       </div>
 
@@ -63,7 +63,24 @@
           </div>
         </div>
 
-        <aside class="editor-side">
+        <div class="editor-edit editor-panel">
+          <h3>Edit Your Design</h3>
+          <p class="editor-help">Drag your image inside the print area. The 3D T-shirt shows the same place.</p>
+          <div class="design-stage">
+            <svg class="tee-outline" viewBox="0 0 220 240" aria-hidden="true">
+              <path d="M72 16 L95 9 C101 22 119 22 125 9 L148 16 L216 50 L200 92 L190 80 L190 226 L30 226 L30 80 L20 92 L4 50 Z" />
+            </svg>
+            <div id="designArea" class="design-area">
+              <span class="design-area-label">Print area</span>
+              <div id="designEmpty" class="design-empty">Add an image to start</div>
+              <div id="designSticker" class="design-sticker hidden">
+                <img id="designStickerImg" alt="Your design" draggable="false" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="editor-side editor-upload">
           <div class="editor-panel">
             <h3>Add Your Image</h3>
             <p class="editor-help">Pick a PNG, JPG or WEBP image. PNG images with a transparent background look best.</p>
@@ -74,11 +91,7 @@
             <div id="designControls" class="hidden">
               <div class="design-field">
                 <label for="designSize">Size <span id="designSizeVal">100%</span></label>
-                <input id="designSize" type="range" min="30" max="160" step="1" value="100" />
-              </div>
-              <div class="design-field">
-                <label for="designPos">Up / Down</label>
-                <input id="designPos" type="range" min="-50" max="50" step="1" value="0" />
+                <input id="designSize" type="range" min="30" max="150" step="1" value="100" />
               </div>
               <div class="design-preview-row">
                 <img id="designThumb" alt="Your image" />

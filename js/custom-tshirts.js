@@ -4,8 +4,15 @@ const gate = document.getElementById('customGate');
 const editor = document.getElementById('customEditor');
 
 const MODEL_URL = './assets/models/tshirt/tshirt.glb';
-// The model already faces +Z (chest toward the camera).
-const MODEL_FRONT_ROTATION_Y = 0;
+
+// Print area on the shirt front, as a fraction of the shirt size.
+const PRINT_W = 0.38;
+const PRINT_H = 0.42;
+const PRINT_CENTER_Y = 0.56;
+// Default sticker width as a fraction of the print area width.
+const STICKER_BASE = 0.55;
+// Width of the design texture in pixels.
+const LAYOUT_W = 1024;
 
 function esc(str) {
   return String(str ?? '')
@@ -40,7 +47,11 @@ async function renderEditor() {
   await startViewer();
 }
 
-/* ---------------- 3D T-shirt viewer ---------------- */
+function clamp(v, min, max) {
+  return Math.min(max, Math.max(min, v));
+}
+
+/* ---------------- 3D T-shirt viewer + 2D design editor ---------------- */
 
 async function startViewer() {
   const THREE = await import('three');
@@ -58,10 +69,13 @@ async function startViewer() {
   const controlsBox = document.getElementById('designControls');
   const sizeInput = document.getElementById('designSize');
   const sizeVal = document.getElementById('designSizeVal');
-  const posInput = document.getElementById('designPos');
   const removeBtn = document.getElementById('removeDesign');
   const thumb = document.getElementById('designThumb');
   const nameEl = document.getElementById('designName');
+  const designArea = document.getElementById('designArea');
+  const sticker = document.getElementById('designSticker');
+  const stickerImg = document.getElementById('designStickerImg');
+  const emptyEl = document.getElementById('designEmpty');
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -104,9 +118,13 @@ async function startViewer() {
     side: THREE.DoubleSide
   });
 
-  // size: 1 = 100%. offset: -0.5..0.5 moves the print up/down.
-  const OFFSET_SCALE = 0.16;
-  const design = { texture: null, aspect: 1, size: 1, offset: 0, builtSize: 1, builtOffset: 0, builtChestY: 0 };
+  // The design is drawn on this 2D canvas. The canvas is the texture of one
+  // decal that covers the whole print area, so moving the sticker on the 2D
+  // editor updates the shirt at once, with no rebuild.
+  const layoutCanvas = document.createElement('canvas');
+  layoutCanvas.width = LAYOUT_W;
+  layoutCanvas.height = Math.round(LAYOUT_W / 0.87);
+
   const decalMaterial = new THREE.MeshStandardMaterial({
     transparent: true,
     depthWrite: false,
@@ -117,10 +135,17 @@ async function startViewer() {
     metalness: 0.0
   });
 
+  // Design state. cx, cy: sticker center as a fraction of the print area.
+  // wFrac, hFrac: sticker size as a fraction of the print area.
+  const design = { img: null, url: '', aspect: 1, size: 1, cx: 0.5, cy: 0.5, wFrac: 0, hFrac: 0 };
+  let printAspect = 0.87;
+
   let holder = null;
   let modelBounds = null;
   let decalTargets = [];
   let decalMeshes = [];
+  let decalBuilt = false;
+  let layoutTexture = null;
   let baseDistance = 5;
 
   function setOverlay(text) {
@@ -160,38 +185,29 @@ async function startViewer() {
     controls.update();
   }
 
-  function clearDecals() {
-    for (const m of decalMeshes) {
-      if (m.parent) m.parent.remove(m);
-      m.geometry.dispose();
-    }
-    decalMeshes = [];
-  }
+  /* ----- Print-area decal on the 3D shirt (built once) ----- */
 
-  // Print width in world units for a size factor. Keep the print inside the shirt body.
-  function printWidthFor(factor) {
-    const size = modelBounds.getSize(new THREE.Vector3());
-    let w = size.x * 0.3 * factor;
-    let h = w / design.aspect;
-    const maxWidth = size.x * 0.5;
-    const maxHeight = size.y * 0.5;
-    if (w > maxWidth) { w = maxWidth; h = w / design.aspect; }
-    if (h > maxHeight) { h = maxHeight; w = h * design.aspect; }
-    return w;
-  }
-
-  function buildDecal() {
-    clearDecals();
-    if (!design.texture || !holder || !modelBounds) return;
-
+  function ensurePrintDecal() {
+    if (decalBuilt || !modelBounds) return;
     scene.updateMatrixWorld(true);
+
     const size = modelBounds.getSize(new THREE.Vector3());
-    const w = printWidthFor(design.size);
-    const h = w / design.aspect;
-    const chestY = modelBounds.min.y + size.y * (0.56 + design.offset * OFFSET_SCALE);
+    const printW = size.x * PRINT_W;
+    const printH = size.y * PRINT_H;
+    printAspect = printW / printH;
+    layoutCanvas.height = Math.round(LAYOUT_W / printAspect);
+    designArea.style.aspectRatio = String(printAspect);
+
+    layoutTexture = new THREE.CanvasTexture(layoutCanvas);
+    layoutTexture.colorSpace = THREE.SRGBColorSpace;
+    layoutTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    decalMaterial.map = layoutTexture;
+    decalMaterial.needsUpdate = true;
+
+    const chestY = modelBounds.min.y + size.y * PRINT_CENTER_Y;
     const position = new THREE.Vector3(0, chestY, modelBounds.max.z + 0.001);
     const orientation = new THREE.Euler(0, 0, 0);
-    const box = new THREE.Vector3(w, h, Math.max(size.z * 0.5, 0.05));
+    const box = new THREE.Vector3(printW, printH, Math.max(size.z * 0.5, 0.05));
 
     for (const mesh of decalTargets) {
       const geo = new DecalGeometry(mesh, position, orientation, box);
@@ -206,43 +222,126 @@ async function startViewer() {
       scene.add(decal);
       decalMeshes.push(decal);
     }
-    design.builtSize = design.size;
-    design.builtOffset = design.offset;
-    design.builtChestY = chestY;
+    decalBuilt = true;
+    redrawLayout();
   }
 
-  // Fast preview while a slider moves: scale and shift the built decal without rebuilding it.
-  function previewDecal() {
-    if (!decalMeshes.length || !modelBounds) return;
-    const size = modelBounds.getSize(new THREE.Vector3());
-    const builtW = printWidthFor(design.builtSize);
-    const f = builtW > 0 ? printWidthFor(design.size) / builtW : 1;
-    const dy = (design.offset - design.builtOffset) * size.y * OFFSET_SCALE;
-    for (const m of decalMeshes) {
-      m.scale.set(f, f, 1);
-      m.position.set(0, design.builtChestY * (1 - f) + dy, 0);
+  /* ----- 2D editor: sticker placement ----- */
+
+  function applyStickerSize() {
+    const aspect = design.aspect || 1;
+    let w = STICKER_BASE * design.size;
+    let h = w * printAspect / aspect;
+    const m = Math.max(w, h);
+    if (m > 1) {
+      w /= m;
+      h /= m;
     }
+    design.wFrac = w;
+    design.hFrac = h;
+    design.cx = clamp(design.cx, w / 2, 1 - w / 2);
+    design.cy = clamp(design.cy, h / 2, 1 - h / 2);
   }
 
-  function applyDesignTexture(tex, aspect) {
-    if (design.texture) design.texture.dispose();
-    design.texture = tex;
-    design.aspect = aspect;
-    decalMaterial.map = tex;
-    decalMaterial.needsUpdate = true;
-    buildDecal();
+  function updateSticker() {
+    if (!design.img) return;
+    emptyEl.classList.add('hidden');
+    sticker.classList.remove('hidden');
+    sticker.style.width = `${design.wFrac * 100}%`;
+    sticker.style.left = `${design.cx * 100}%`;
+    sticker.style.top = `${design.cy * 100}%`;
+  }
+
+  function redrawLayout() {
+    const ctx = layoutCanvas.getContext('2d');
+    ctx.clearRect(0, 0, layoutCanvas.width, layoutCanvas.height);
+    if (design.img) {
+      const W = layoutCanvas.width;
+      const H = layoutCanvas.height;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        design.img,
+        (design.cx - design.wFrac / 2) * W,
+        (design.cy - design.hFrac / 2) * H,
+        design.wFrac * W,
+        design.hFrac * H
+      );
+    }
+    if (layoutTexture) layoutTexture.needsUpdate = true;
+  }
+
+  function refreshDesign() {
+    applyStickerSize();
+    updateSticker();
+    redrawLayout();
+  }
+
+  // Drag the sticker inside the print area.
+  let drag = null;
+
+  sticker.addEventListener('pointerdown', (e) => {
+    if (!design.img) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const rect = designArea.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    drag = {
+      id: e.pointerId,
+      rect,
+      // Pointer offset from the sticker center, in print area fractions.
+      dx: (e.clientX - rect.left) / rect.width - design.cx,
+      dy: (e.clientY - rect.top) / rect.height - design.cy
+    };
+    try { sticker.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    sticker.classList.add('dragging');
+  });
+
+  sticker.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const r = drag.rect;
+    design.cx = (e.clientX - r.left) / r.width - drag.dx;
+    design.cy = (e.clientY - r.top) / r.height - drag.dy;
+    refreshDesign();
+  });
+
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    drag = null;
+    sticker.classList.remove('dragging');
+  }
+
+  sticker.addEventListener('pointerup', endDrag);
+  sticker.addEventListener('pointercancel', endDrag);
+  sticker.addEventListener('lostpointercapture', endDrag);
+
+  /* ----- Upload / size / remove ----- */
+
+  function showError(text) {
+    errorEl.textContent = text;
+    errorEl.classList.remove('hidden');
   }
 
   function clearDesign() {
-    clearDecals();
-    if (design.texture) design.texture.dispose();
-    design.texture = null;
-    decalMaterial.map = null;
-    decalMaterial.needsUpdate = true;
+    if (design.url) URL.revokeObjectURL(design.url);
+    design.img = null;
+    design.url = '';
+    design.aspect = 1;
+    design.size = 1;
+    design.cx = 0.5;
+    design.cy = 0.5;
+    design.wFrac = 0;
+    design.hFrac = 0;
+    redrawLayout();
+    sticker.classList.add('hidden');
+    stickerImg.removeAttribute('src');
+    emptyEl.classList.remove('hidden');
     controlsBox.classList.add('hidden');
     fileInput.value = '';
     thumb.removeAttribute('src');
     nameEl.textContent = '';
+    sizeInput.value = '100';
+    sizeVal.textContent = '100%';
   }
 
   fileInput.addEventListener('change', () => {
@@ -250,14 +349,12 @@ async function startViewer() {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-      errorEl.textContent = 'Please choose a PNG, JPG or WEBP image.';
-      errorEl.classList.remove('hidden');
+      showError('Please choose a PNG, JPG or WEBP image.');
       fileInput.value = '';
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      errorEl.textContent = 'This image is too large. Use an image below 15 MB.';
-      errorEl.classList.remove('hidden');
+      showError('This image is too large. Use an image below 15 MB.');
       fileInput.value = '';
       return;
     }
@@ -265,39 +362,32 @@ async function startViewer() {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      URL.revokeObjectURL(url);
       if (!img.naturalWidth || !img.naturalHeight) {
-        errorEl.textContent = 'This image cannot be read. Try another file.';
-        errorEl.classList.remove('hidden');
+        URL.revokeObjectURL(url);
+        showError('This image cannot be read. Try another file.');
         return;
       }
-      // Draw on a canvas to limit the texture size for smooth 3D updates.
-      const maxSide = 1600;
-      const ratio = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      tex.needsUpdate = true;
-
+      if (design.url) URL.revokeObjectURL(design.url);
+      design.img = img;
+      design.url = url;
+      design.aspect = img.naturalWidth / img.naturalHeight;
       design.size = 1;
-      design.offset = 0;
+      design.cx = 0.5;
+      design.cy = 0.5;
+
+      stickerImg.src = url;
+      thumb.src = url;
+      nameEl.textContent = file.name;
       sizeInput.value = '100';
       sizeVal.textContent = '100%';
-      posInput.value = '0';
-      thumb.src = canvas.toDataURL('image/png');
-      nameEl.textContent = file.name;
       controlsBox.classList.remove('hidden');
-      applyDesignTexture(tex, img.naturalWidth / img.naturalHeight);
+
+      ensurePrintDecal();
+      refreshDesign();
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      errorEl.textContent = 'This image cannot be read. Try another file.';
-      errorEl.classList.remove('hidden');
+      showError('This image cannot be read. Try another file.');
     };
     img.src = url;
   });
@@ -305,17 +395,8 @@ async function startViewer() {
   sizeInput.addEventListener('input', () => {
     design.size = Number(sizeInput.value) / 100;
     sizeVal.textContent = `${sizeInput.value}%`;
-    previewDecal();
+    refreshDesign();
   });
-
-  sizeInput.addEventListener('change', buildDecal);
-
-  posInput.addEventListener('input', () => {
-    design.offset = Number(posInput.value) / 100;
-    previewDecal();
-  });
-
-  posInput.addEventListener('change', buildDecal);
 
   removeBtn.addEventListener('click', clearDesign);
 
@@ -338,7 +419,8 @@ async function startViewer() {
     renderer.render(scene, camera);
   }
 
-  // Load the GLB model.
+  /* ----- Load the GLB model ----- */
+
   const loader = new GLTFLoader();
   let gltf;
   try {
@@ -364,7 +446,6 @@ async function startViewer() {
   const model = gltf.scene;
   const wrapper = new THREE.Group();
   wrapper.add(model);
-  wrapper.rotation.y = MODEL_FRONT_ROTATION_Y;
 
   model.traverse((obj) => {
     if (obj.isMesh) {
@@ -373,7 +454,8 @@ async function startViewer() {
     }
   });
 
-  // Center the shirt at the origin and scale it to a steady size.
+  // The model already faces +Z (chest toward the camera). Center it at the
+  // origin and scale it to a steady size.
   wrapper.updateMatrixWorld(true);
   const rawBox = new THREE.Box3().setFromObject(wrapper);
   const rawCenter = rawBox.getCenter(new THREE.Vector3());
@@ -389,6 +471,13 @@ async function startViewer() {
 
   modelBounds = new THREE.Box3().setFromObject(holder);
 
+  // Match the 2D print area shape with the print area on the 3D shirt.
+  {
+    const size = modelBounds.getSize(new THREE.Vector3());
+    printAspect = (size.x * PRINT_W) / (size.y * PRINT_H);
+    designArea.style.aspectRatio = String(printAspect);
+  }
+
   decalTargets = [];
   model.traverse((obj) => {
     if (obj.isMesh && obj.geometry && obj.geometry.attributes.position && obj.geometry.attributes.normal) {
@@ -400,6 +489,12 @@ async function startViewer() {
   resetCamera();
   animate();
   setOverlay('');
+
+  // If the user picked an image while the model was loading, show it now.
+  if (design.img) {
+    ensurePrintDecal();
+    refreshDesign();
+  }
 }
 
 async function init() {
