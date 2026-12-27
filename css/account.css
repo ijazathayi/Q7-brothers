@@ -108,10 +108,6 @@
   overflow-wrap: anywhere;
 }
 
-.back-shop-short {
-  display: none;
-}
-
 .acc-avatar-lg {
   width: 72px;
   height: 72px;
@@ -360,9 +356,6 @@
   .auth-showcase { padding: 6px 0; text-align: center; }
   .auth-logo { margin: 0 auto 14px; width: 76px; height: 76px; }
   .auth-perks { text-align: left; font-size: 13px; }
-  .header-actions .btn-outline { white-space: nowrap; padding: 8px 11px; font-size: 12px; }
-  .back-shop-long { display: none; }
-  .back-shop-short { display: inline; }
   .acc-content .order-item-row { flex-wrap: wrap; }
   .acc-content .order-item-row > div { min-width: 0; overflow-wrap: anywhere; }
 }

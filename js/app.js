@@ -107,9 +107,21 @@ async function loadProducts() {
   renderCartBadge();
 }
 
+function hasStaffRole() {
+  const roles = String(state.user?.role || '').split(',').map(r => r.trim().toLowerCase());
+  return roles.includes('admin') || roles.includes('developer');
+}
+
+// The Custom T-Shirts Editor link is only shown to admin and developer accounts.
+function applyStaffNav() {
+  const show = hasStaffRole();
+  document.querySelectorAll('[data-staff-only]').forEach(el => el.classList.toggle('hidden', !show));
+}
+
 async function loadCurrentUser() {
   if (!getAuthToken()) {
     state.user = null;
+    applyStaffNav();
     return;
   }
   try {
@@ -119,6 +131,7 @@ async function loadCurrentUser() {
     setAuthToken('');
     state.user = null;
   }
+  applyStaffNav();
 }
 
 // ==================== RENDERERS ====================
@@ -906,6 +919,7 @@ function promptSignIn(message, onSignedIn = null) {
 
 function finishSignedIn(user) {
   state.user = user;
+  applyStaffNav();
   const next = afterLoginAction;
   afterLoginAction = null;
   closeModal('accountModal');
@@ -949,6 +963,7 @@ async function openAccountModal() {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
     state.user = null;
+    applyStaffNav();
     toast('Signed out');
     closeModal('accountModal');
   });
