@@ -1705,11 +1705,13 @@ button, input, select, textarea {
 @media (max-width: 640px) {
   .container { padding: 0 14px; }
   .announcement-bar { font-size: 10px; letter-spacing: 0.06em; padding: 7px 10px; }
-  .header-inner { height: 64px; gap: 10px; }
+  .header-inner { height: 64px; gap: 8px; }
+  .brand-lockup { gap: 9px; min-width: 0; }
+  .brand-text { min-width: 0; }
   .brand-logo { width: 38px; height: 38px; border-radius: 9px; }
-  .brand-name { font-size: 17px; }
+  .brand-name { font-size: 17px; white-space: nowrap; }
   .brand-sub { font-size: 8.5px; letter-spacing: 0.14em; }
-  .header-actions { gap: 6px; }
+  .header-actions { gap: 6px; flex-shrink: 0; }
   .icon-btn { width: 36px; height: 36px; border-radius: 9px; }
   .live-pill { padding: 4px 7px; }
   .live-pill .live-label { display: none; }
@@ -1791,6 +1793,21 @@ button, input, select, textarea {
 
   .toast-stack { left: 14px; right: 14px; bottom: 14px; }
   .toast { width: 100%; text-align: center; }
+}
+
+@media (max-width: 420px) {
+  .container { padding: 0 12px; }
+  .header-inner { gap: 8px; }
+  .brand-lockup { gap: 8px; }
+  .brand-logo { width: 34px; height: 34px; border-radius: 8px; }
+  .brand-name { font-size: 15px; }
+  .brand-sub { display: none; }
+  .live-pill { display: none; }
+  .header-actions { gap: 4px; }
+  .icon-btn { width: 34px; height: 34px; border-radius: 9px; }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .newsletter-inner h2 { font-size: 23px; }
+  .about-actions .btn-gold, .about-actions .btn-outline { min-width: 0; width: 100%; }
 }
 
 @media (max-width: 390px) {
