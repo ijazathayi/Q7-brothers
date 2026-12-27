@@ -918,9 +918,13 @@ function openCheckoutModal() {
         notes: $('coNotes').value.trim(),
         items: state.cart.map(i => ({
           product_id: i.product_id,
+          product_name: i.name,
+          sku: i.sku,
           size: i.size,
           color: i.color,
-          qty: i.qty
+          qty: i.qty,
+          unit_price: i.price,
+          image_url: i.image_url
         }))
       });
 
