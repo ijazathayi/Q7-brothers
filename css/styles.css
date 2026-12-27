@@ -1127,6 +1127,12 @@ button, input, select, textarea {
 .footer-note .credit-name {
   color: var(--gold-bright);
   font-weight: 700;
+  text-decoration: none;
+}
+
+.footer-note .credit-name:hover,
+.footer-note .credit-name:focus-visible {
+  text-decoration: underline;
 }
 
 .simple-footer {
