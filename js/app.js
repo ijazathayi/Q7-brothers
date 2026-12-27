@@ -1107,7 +1107,7 @@ function openWishlistModal() {
   } else {
     body.innerHTML = items.map(p => `
       <div class="cart-item" style="margin-bottom:10px">
-        <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" />
+        <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
         <div>
           <div class="cart-item-title">${esc(p.name)}</div>
           <div class="cart-item-meta">${formatMoney(p.price)}</div>

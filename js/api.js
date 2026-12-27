@@ -124,6 +124,14 @@ export const api = {
   changePassword: (payload) => request('/api/account/password', {
     method: 'POST',
     body: JSON.stringify(payload)
+  }),
+  uploadImage: (dataUrl) => request('/api/admin/upload', {
+    method: 'POST',
+    body: JSON.stringify({ dataUrl })
+  }),
+  saveCustomDesign: (payload) => request('/api/admin/custom-designs', {
+    method: 'POST',
+    body: JSON.stringify(payload)
   })
 };
 

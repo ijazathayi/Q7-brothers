@@ -106,6 +106,25 @@
               </div>
               <button id="removeDesign" type="button" class="btn-outline btn-sm btn-block">Remove Image</button>
             </div>
+
+            <div class="design-field" style="margin-top:14px">
+              <label for="designName">Design name</label>
+              <input id="designName" type="text" placeholder="e.g. Customer logo tee" />
+            </div>
+            <button id="saveDesign" type="button" class="btn-gold btn-block" style="margin-top:10px">Save Design to Back Office</button>
+            <button id="saveImage" type="button" class="btn-outline btn-block" style="margin-top:8px">Save Image (PNG)</button>
+            <button id="buyDesign" type="button" class="btn-gold btn-block" style="margin-top:8px">Buy this T-shirt</button>
+            <p id="saveStatus" class="editor-help" style="margin-top:8px"></p>
+
+            <div class="design-field" style="margin-top:14px">
+              <label>Sticker size presets</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                <button type="button" class="btn-outline btn-sm" data-sticker-preset="small">Small (chest)</button>
+                <button type="button" class="btn-outline btn-sm" data-sticker-preset="medium">Medium (armpit)</button>
+                <button type="button" class="btn-outline btn-sm" data-sticker-preset="large">Large (full)</button>
+              </div>
+              <p class="editor-help" style="margin-top:6px">Sample rates: Small ₹299 • Medium ₹499 • Large ₹799</p>
+            </div>
           </div>
         </aside>
       </div>

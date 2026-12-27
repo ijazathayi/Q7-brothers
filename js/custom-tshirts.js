@@ -55,6 +55,30 @@ function clamp(v, min, max) {
 
 /* ---------------- 3D T-shirt viewer + 2D design editor ---------------- */
 
+function confirmDesign(frontData, backData) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+    overlay.innerHTML = `
+      <div style="background:#14141a;color:#f5f5f7;padding:22px;border-radius:14px;max-width:560px;width:100%;border:1px solid rgba(255,255,255,.12)">
+        <h3 style="margin:0 0 8px">Confirm your design</h3>
+        <p style="margin:0 0 14px;color:#a1a1aa;font-size:13px">Check the edited images and the 3D T-shirt preview on the page. Is this what you want to buy?</p>
+        <div style="display:flex;gap:10px;justify-content:center;margin-bottom:16px;flex-wrap:wrap">
+          ${frontData ? `<img src="${frontData}" alt="Front design" style="width:130px;height:144px;object-fit:contain;background:#fff;border-radius:8px" />` : ''}
+          ${backData ? `<img src="${backData}" alt="Back design" style="width:130px;height:144px;object-fit:contain;background:#fff;border-radius:8px" />` : ''}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" id="confirmBuyCancel" class="btn-outline">Cancel</button>
+          <button type="button" id="confirmBuyOk" class="btn-gold">Yes, buy this</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#confirmBuyOk').addEventListener('click', () => { overlay.remove(); resolve(true); });
+    overlay.querySelector('#confirmBuyCancel').addEventListener('click', () => { overlay.remove(); resolve(false); });
+  });
+}
+
 async function startViewer() {
   const THREE = await import('three');
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
@@ -72,6 +96,9 @@ async function startViewer() {
   const sizeInput = document.getElementById('designSize');
   const sizeVal = document.getElementById('designSizeVal');
   const removeBtn = document.getElementById('removeDesign');
+  const saveBtn = document.getElementById('saveDesign');
+  const saveStatus = document.getElementById('saveStatus');
+  const designNameInput = document.getElementById('designName');
   const designStage = document.getElementById('designStage');
   const stickerLayerEl = document.getElementById('stickerLayer');
   const emptyEl = document.getElementById('designEmpty');
@@ -127,12 +154,13 @@ async function startViewer() {
   // picture. The canvas is the texture of one decal on that side of the 3D
   // shirt, so every change in the 2D editor shows on the shirt at once.
   let layerSeq = 0;
-  function makeLayer(img, url, fileName) {
+  function makeLayer(img, url, fileName, file) {
     return {
       id: `L${++layerSeq}`,
       img,
       url,
       fileName,
+      file: file || null,
       aspect: img.naturalWidth / img.naturalHeight,
       size: 1,
       cx: 0.5,
@@ -552,7 +580,7 @@ async function startViewer() {
         return;
       }
       const d = designs[sideKey];
-      const layer = makeLayer(img, url, file.name);
+      const layer = makeLayer(img, url, file.name, file);
       applyLayerSize(layer);
       d.layers.push(layer);
       d.selectedId = layer.id;
@@ -584,6 +612,198 @@ async function startViewer() {
     const d = activeDesign();
     if (d.selectedId) removeLayer(activeSide, d.selectedId);
   });
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+
+  saveBtn.addEventListener('click', async () => {
+    const hasAny = designs.front.layers.length || designs.back.layers.length;
+    if (!hasAny) {
+      saveStatus.textContent = 'Add at least one image before saving.';
+      return;
+    }
+    saveBtn.disabled = true;
+    saveStatus.textContent = 'Saving...';
+    try {
+      // Upload raw images once each.
+      const rawMap = new Map();
+      for (const side of SIDES) {
+        for (const l of designs[side].layers) {
+          if (l.file && !rawMap.has(l.file)) rawMap.set(l.file, null);
+        }
+      }
+      for (const [file] of rawMap) {
+        const dataUrl = await readFileAsDataUrl(file);
+        const res = await api.uploadImage(dataUrl);
+        rawMap.set(file, res.url);
+      }
+
+      let frontUrl = '';
+      let backUrl = '';
+      if (designs.front.layers.length) {
+        frontUrl = (await api.uploadImage(printSides.front.canvas.toDataURL('image/png'))).url;
+      }
+      if (designs.back.layers.length) {
+        backUrl = (await api.uploadImage(printSides.back.canvas.toDataURL('image/png'))).url;
+      }
+
+      const metadata = {
+        model_url: MODEL_URL,
+        stage_aspect: STAGE_ASPECT,
+        stage_view_w: STAGE_VIEW_W,
+        layout_w: LAYOUT_W,
+        sides: {}
+      };
+      for (const side of SIDES) {
+        metadata.sides[side] = designs[side].layers.map(l => ({
+          file_name: l.fileName,
+          cx: l.cx,
+          cy: l.cy,
+          size: l.size,
+          aspect: l.aspect,
+          wFrac: l.wFrac,
+          hFrac: l.hFrac,
+          raw_image_url: l.file ? (rawMap.get(l.file) || '') : (l.url || '')
+        }));
+      }
+      const rawImages = [...new Set([...rawMap.values()].filter(Boolean))];
+
+      await api.saveCustomDesign({
+        name: (designNameInput.value || '').trim(),
+        customer_email: '',
+        image_front_url: frontUrl,
+        image_back_url: backUrl,
+        metadata,
+        raw_images: rawImages,
+        notes: ''
+      });
+      saveStatus.textContent = 'Saved to Back Office.';
+    } catch (e) {
+      saveStatus.textContent = `Save failed: ${e && e.message ? e.message : e}`;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  const saveImageBtn = document.getElementById('saveImage');
+  const buyDesignBtn = document.getElementById('buyDesign');
+  const presetBtns = Array.from(document.querySelectorAll('[data-sticker-preset]'));
+
+  if (saveImageBtn) {
+    saveImageBtn.addEventListener('click', () => {
+      const hasFront = designs.front.layers.length > 0;
+      const hasBack = designs.back.layers.length > 0;
+      if (!hasFront && !hasBack) {
+        saveStatus.textContent = 'Add an image before saving.';
+        return;
+      }
+      let n = 0;
+      if (hasFront) { downloadCanvas(printSides.front.canvas, 'custom-front.png'); n++; }
+      if (hasBack) { downloadCanvas(printSides.back.canvas, 'custom-back.png'); n++; }
+      saveStatus.textContent = `Saved ${n} image(s) to your device.`;
+    });
+  }
+
+  function downloadCanvas(canvas, filename) {
+    try {
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      saveStatus.textContent = 'Could not save image.';
+    }
+  }
+
+  const STICKER_PRESETS = {
+    small: { size: 0.35, cx: 0.5, cy: 0.32 },
+    medium: { size: 0.6, cx: 0.5, cy: 0.45 },
+    large: { size: 0.9, cx: 0.5, cy: 0.5 }
+  };
+  presetBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const preset = STICKER_PRESETS[btn.dataset.stickerPreset];
+      if (!preset) return;
+      const layer = selectedLayer() || (activeDesign().layers.length ? activeDesign().layers[activeDesign().layers.length - 1] : null);
+      if (!layer) {
+        saveStatus.textContent = 'Add an image first.';
+        return;
+      }
+      layer.size = preset.size;
+      layer.cx = preset.cx;
+      layer.cy = preset.cy;
+      applyLayerSize(layer);
+      const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
+      if (el) placeStickerEl(el, layer);
+      redrawLayout(activeSide);
+      syncUI();
+      saveStatus.textContent = `Applied ${btn.dataset.stickerPreset} sticker size.`;
+    });
+  });
+
+  if (buyDesignBtn) {
+    buyDesignBtn.addEventListener('click', async () => {
+      const hasAny = designs.front.layers.length || designs.back.layers.length;
+      if (!hasAny) {
+        saveStatus.textContent = 'Add at least one image before buying.';
+        return;
+      }
+      const tshirtSize = (window.prompt('T-shirt size (S, M, L, XL, XXL):', 'M') || 'M').trim().toUpperCase();
+      const printChoice = (window.prompt('Print size: small, medium, large', 'medium') || 'medium').trim().toLowerCase();
+      const rates = { small: 299, medium: 499, large: 799 };
+      const rate = rates[printChoice] || 499;
+      const frontData = designs.front.layers.length ? printSides.front.canvas.toDataURL('image/png') : '';
+      const backData = designs.back.layers.length ? printSides.back.canvas.toDataURL('image/png') : '';
+
+      const ok = await confirmDesign(frontData, backData);
+      if (!ok) {
+        saveStatus.textContent = 'Purchase cancelled.';
+        return;
+      }
+
+      buyDesignBtn.disabled = true;
+      saveStatus.textContent = 'Preparing your T-shirt...';
+      try {
+        // Upload composed images.
+        let frontUrl = '';
+        let backUrl = '';
+        if (frontData) {
+          frontUrl = (await api.uploadImage(frontData)).url;
+        }
+        if (backData) {
+          backUrl = (await api.uploadImage(backData)).url;
+        }
+        const image = frontUrl || backUrl || '/uploads/q7-logo.png';
+        const name = `${(designNameInput.value || '').trim() || 'Custom T-Shirt'} (${printChoice})`;
+        const product = {
+          id: 0,
+          sku: 'CUSTOM',
+          name,
+          price: rate,
+          image_url: image,
+          stock_qty: 99,
+          sizes: [tshirtSize],
+          colors: [{ name: 'Custom Design' }]
+        };
+        const { addToCart } = await import('./store.js');
+        addToCart(product, tshirtSize, 'Custom Design', 1);
+        saveStatus.textContent = 'Added to your bag. Redirecting to store...';
+        setTimeout(() => { window.location.href = './index.html'; }, 800);
+      } catch (e) {
+        saveStatus.textContent = `Buy failed: ${e && e.message ? e.message : e}`;
+      } finally {
+        buyDesignBtn.disabled = false;
+      }
+    });
+  }
 
   spinToggle.addEventListener('click', () => {
     controls.autoRotate = !controls.autoRotate;
