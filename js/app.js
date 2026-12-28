@@ -2,6 +2,8 @@ import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken, subscribeLiveSync } from './api.js';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
+import { starRatingHtml, initStarRating } from './stars.js';
+import { enhanceSelects } from './dropdown.js';
 import {
   state,
   formatMoney,
@@ -665,13 +667,7 @@ async function openProductModal(productId) {
             </div>
             <div class="form-group">
               <label>Rating</label>
-              <select id="revRating">
-                <option value="5">5 Stars — Exceptional</option>
-                <option value="4">4 Stars — Great</option>
-                <option value="3">3 Stars — Good</option>
-                <option value="2">2 Stars — Fair</option>
-                <option value="1">1 Star — Poor</option>
-              </select>
+              ${starRatingHtml('revRating')}
             </div>
           </div>
           <div class="form-group">
@@ -781,6 +777,8 @@ async function openProductModal(productId) {
       </div>
     `;
 
+    initStarRating(body.querySelector('#reviewForm .star-rating'));
+
     const reviewsPanel = $('pdpReviewsPanel');
     const reviewsToggle = $('pdpReviewsToggle');
     const setReviewsOpen = (open) => {
@@ -844,7 +842,7 @@ async function openProductModal(productId) {
       try {
         await api.submitReview(p.id, {
           customer_name: $('revName').value.trim(),
-          rating: Number($('revRating').value),
+          rating: Number($('reviewForm').querySelector('input[name="revRating"]:checked')?.value || 5),
           title: $('revTitle').value.trim(),
           comment: $('revComment').value.trim()
         });
@@ -1231,6 +1229,7 @@ function renderOrderStatusTimeline(status) {
 // ==================== EVENT WIRING ====================
 
 function wireEvents() {
+  enhanceSelects();
   $('cartBtn').addEventListener('click', openCart);
   $('closeCartBtn').addEventListener('click', closeCart);
   $('cartBackdrop').addEventListener('click', closeCart);
@@ -1427,9 +1426,6 @@ async function init() {
     },
     (connected) => {
       state.liveConnected = connected;
-      const pill = $('livePill');
-      pill.classList.toggle('offline', !connected);
-      pill.title = connected ? 'Live database sync active' : 'Reconnecting to database...';
     }
   );
 }

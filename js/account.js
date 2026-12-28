@@ -2,6 +2,7 @@ import { mediaUrl } from './config.js';
 import { api, getAuthToken, setAuthToken } from './api.js';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
+import { starRatingHtml, initStarRating } from './stars.js';
 import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -423,13 +424,7 @@ function openReviewModal(productId) {
           </div>
           <div class="form-group">
             <label>Rating</label>
-            <select id="accRevRating">
-              <option value="5">5 Stars — Exceptional</option>
-              <option value="4">4 Stars — Great</option>
-              <option value="3">3 Stars — Good</option>
-              <option value="2">2 Stars — Fair</option>
-              <option value="1">1 Star — Poor</option>
-            </select>
+            ${starRatingHtml('accRevRating')}
           </div>
         </div>
         <div class="form-group">
@@ -448,6 +443,7 @@ function openReviewModal(productId) {
     </div>
   `;
   document.body.appendChild(overlay);
+  initStarRating(overlay.querySelector('.star-rating'));
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
   overlay.querySelector('#accRevCancel').addEventListener('click', () => overlay.remove());
   overlay.querySelector('#accReviewForm').addEventListener('submit', async (e) => {
@@ -455,7 +451,7 @@ function openReviewModal(productId) {
     try {
       await api.submitReview(productId, {
         customer_name: currentUser.name,
-        rating: Number(overlay.querySelector('#accRevRating').value),
+        rating: Number(overlay.querySelector('input[name="accRevRating"]:checked')?.value || 5),
         title: overlay.querySelector('#accRevTitle').value.trim(),
         comment: overlay.querySelector('#accRevComment').value.trim()
       });

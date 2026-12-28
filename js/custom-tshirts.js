@@ -1,5 +1,6 @@
 import { api, getAuthToken } from './api.js';
 import { mediaUrl } from './config.js';
+import { enhanceSelects } from './dropdown.js';
 
 const gate = document.getElementById('customGate');
 const editor = document.getElementById('customEditor');
@@ -124,9 +125,9 @@ function askBuyOptions(printCategory, rate) {
     overlay.innerHTML = `
       <div style="background:#14141a;color:#f5f5f7;padding:24px;border-radius:16px;max-width:420px;width:100%;border:1px solid rgba(255,255,255,.12);box-shadow:0 25px 60px rgba(0,0,0,.6)">
         <h3 style="margin:0 0 14px;font-size:18px">Choose your T-shirt options</h3>
-        <div style="margin-bottom:12px">
+        <div class="buy-size-field" style="margin-bottom:12px">
           <label style="display:block;font-size:12px;color:#a1a1aa;margin-bottom:6px">T-shirt size</label>
-          <select id="buySize" style="width:100%;padding:10px;border-radius:8px;background:#1f1f25;color:#f5f5f7;border:1px solid rgba(255,255,255,.12)">
+          <select id="buySize" class="control-select">
             <option value="S">S</option>
             <option value="M" selected>M</option>
             <option value="L">L</option>
@@ -149,6 +150,7 @@ function askBuyOptions(printCategory, rate) {
       </div>
     `;
     document.body.appendChild(overlay);
+    enhanceSelects(overlay);
     overlay.querySelector('#buyOptsOk').addEventListener('click', () => {
       const size = overlay.querySelector('#buySize').value;
       overlay.remove();
