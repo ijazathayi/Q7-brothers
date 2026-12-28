@@ -2,9 +2,28 @@ import { API_BASE_URL } from './config.js';
 
 const TOKEN_KEY = 'q7_customer_token';
 const REFRESH_KEY = 'q7_customer_refresh';
+const USER_KEY = 'q7_user_cache_v1';
 
 export function getAuthToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+// Last known account details. Pages use it to show content at once,
+// then they check the account again in the background.
+export function getCachedUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user) {
+  try {
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_KEY);
+  } catch { /* ignore quota */ }
 }
 
 function getRefreshToken() {
@@ -18,6 +37,7 @@ export function setAuthToken(token, refreshToken) {
   } else {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(USER_KEY);
   }
 }
 
@@ -106,16 +126,28 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ email })
   }),
-  register: (payload) => request('/api/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  }),
-  login: (payload) => request('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  }),
+  register: async (payload) => {
+    const data = await request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (data.user) setCachedUser(data.user);
+    return data;
+  },
+  login: async (payload) => {
+    const data = await request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (data.user) setCachedUser(data.user);
+    return data;
+  },
   logout: () => request('/api/auth/logout', { method: 'POST' }),
-  me: () => request('/api/auth/me'),
+  me: async () => {
+    const data = await request('/api/auth/me');
+    setCachedUser(data.user || null);
+    return data;
+  },
   getMyOrders: () => request('/api/account/orders'),
   updateProfile: (payload) => request('/api/account/profile', {
     method: 'PUT',

@@ -1,11 +1,12 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, setAuthToken } from './api.js';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
 import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
 
 const $ = (id) => document.getElementById(id);
+const ACCOUNT_CACHE_KEY = 'q7_account_cache_v1';
 
 let currentUser = null;
 let myOrders = [];
@@ -14,6 +15,39 @@ let reviewableItems = [];
 let reviewedIds = [];
 let myDesigns = [];
 let activeTab = 'overview';
+
+// Saved dashboard data, so the account opens at once on the next visit.
+function readAccountCache() {
+  try {
+    const raw = localStorage.getItem(ACCOUNT_CACHE_KEY);
+    const obj = raw ? JSON.parse(raw) : null;
+    return obj && obj.user && Array.isArray(obj.orders) ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAccountCache() {
+  try {
+    localStorage.setItem(ACCOUNT_CACHE_KEY, JSON.stringify({
+      user: currentUser,
+      orders: myOrders,
+      reviewable: reviewableItems,
+      reviewedIds,
+      products: allProducts,
+      designs: myDesigns
+    }));
+  } catch { /* ignore quota */ }
+}
+
+function applyAccountCache(data) {
+  currentUser = data.user;
+  myOrders = data.orders || [];
+  reviewableItems = data.reviewable || [];
+  reviewedIds = data.reviewedIds || [];
+  allProducts = data.products || [];
+  myDesigns = data.designs || [];
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -457,6 +491,7 @@ function renderTab(tab) {
       try {
         const res = await api.updateProfile({ name: $('profName').value.trim(), phone: $('profPhone').value.trim() });
         currentUser = res.user;
+        writeAccountCache();
         $('sidebarUserName').textContent = currentUser.name;
         $('userAvatar').textContent = (currentUser.name || 'Q').charAt(0).toUpperCase();
         toast('Profile saved to database!', 'success');
@@ -533,6 +568,7 @@ function openReviewModal(productId) {
       myOrders = ordersRes.orders || [];
       reviewableItems = ordersRes.reviewable || [];
       reviewedIds = ordersRes.reviewed_product_ids || [];
+      writeAccountCache();
       renderTab(activeTab);
     } catch (err) {
       toast(err.message, 'error');
@@ -562,6 +598,7 @@ function wireEvents() {
         email: $('loginEmail').value.trim(),
         password: $('loginPass').value
       });
+      localStorage.removeItem(ACCOUNT_CACHE_KEY);
       setAuthToken(token, refresh_token);
       toast(`Welcome back, ${user.name}!`, 'success');
       // Go to the home page after sign-in.
@@ -586,6 +623,7 @@ function wireEvents() {
         toast(res.message || 'Check your email to confirm your account, then sign in.', 'success');
         return;
       }
+      localStorage.removeItem(ACCOUNT_CACHE_KEY);
       setAuthToken(res.token, res.refresh_token);
       toast('Account created! Welcome to Q7 Brothers.', 'success');
       // Go to the home page after sign-up.
@@ -602,6 +640,7 @@ function wireEvents() {
   $('accLogoutBtn').addEventListener('click', async () => {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
+    localStorage.removeItem(ACCOUNT_CACHE_KEY);
     currentUser = null;
     myOrders = [];
     toast('Signed out');
@@ -610,18 +649,22 @@ function wireEvents() {
 }
 
 async function loadUserData() {
-  const [sfRes, ordersRes, prodsRes, designsRes] = await Promise.all([
+  // Load the account and all dashboard data at the same time.
+  const [meRes, sfRes, ordersRes, prodsRes, designsRes] = await Promise.all([
+    api.me(),
     api.getStorefront(),
     api.getMyOrders(),
     api.getProducts(),
     api.getMyDesigns().catch(() => ({ designs: [] }))
   ]);
+  currentUser = meRes.user || null;
   state.settings = sfRes.settings || {};
   myOrders = ordersRes.orders || [];
   reviewableItems = ordersRes.reviewable || [];
   reviewedIds = ordersRes.reviewed_product_ids || [];
   allProducts = prodsRes.products || [];
   myDesigns = designsRes.designs || [];
+  writeAccountCache();
 }
 
 async function init() {
@@ -632,9 +675,25 @@ async function init() {
     showAuth();
     return;
   }
+  // Show the saved dashboard at once, then refresh it in the background.
+  const cached = readAccountCache();
+  if (cached && getCachedUser()) {
+    applyAccountCache(cached);
+    showDashboard();
+    try {
+      await loadUserData();
+      if (activeTab === 'profile') renderTab(activeTab);
+      showDashboard();
+    } catch {
+      // Keep the saved dashboard on a slow or failed connection.
+      if (!getAuthToken()) {
+        currentUser = null;
+        showAuth();
+      }
+    }
+    return;
+  }
   try {
-    const { user } = await api.me();
-    currentUser = user;
     await loadUserData();
     showDashboard();
   } catch {

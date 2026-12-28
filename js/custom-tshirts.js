@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js';
+import { api, getAuthToken, getCachedUser } from './api.js';
 import { mediaUrl } from './config.js';
 import { enhanceSelects } from './dropdown.js';
 
@@ -1324,6 +1324,23 @@ async function startViewer() {
 async function init() {
   if (!getAuthToken()) {
     renderLocked('This page is only for admin and developer accounts. Sign in to open it.');
+    return;
+  }
+  // Open the editor at once for a known staff account, then check it again.
+  const cached = getCachedUser();
+  if (cached && hasStaffRole(cached)) {
+    renderEditor(cached);
+    try {
+      const { user } = await api.me();
+      if (!hasStaffRole(user)) {
+        renderLocked('This page is only for admin and developer accounts.');
+      }
+    } catch {
+      // Keep the editor open when the server is slow. api.me() clears a bad token.
+      if (!getAuthToken()) {
+        renderLocked('This page is only for admin and developer accounts. Sign in to open it.');
+      }
+    }
     return;
   }
   try {

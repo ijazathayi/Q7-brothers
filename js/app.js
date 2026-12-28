@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, setAuthToken, subscribeLiveSync } from './api.js';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -22,7 +22,8 @@ let heroTimer = null;
 
 const STOREFRONT_CACHE_KEY = 'q7_storefront_cache_v1';
 const PRODUCTS_CACHE_KEY = 'q7_products_cache_v1';
-const CACHE_TTL_MS = 5 * 60 * 1000;
+// Cached data is shown at once. Fresh data replaces it in the background.
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 function readCache(key) {
   try {
@@ -157,12 +158,19 @@ async function loadCurrentUser() {
     applyStaffNav();
     return;
   }
+  // Show the cached account at once, then check it again.
+  const cached = getCachedUser();
+  if (cached) {
+    state.user = cached;
+    applyStaffNav();
+  }
   try {
     const data = await api.me();
     state.user = data.user || null;
   } catch {
-    setAuthToken('');
-    state.user = null;
+    // Keep the cached account on a slow or failed connection.
+    // api.me() already clears the token when the server rejects it.
+    if (!getAuthToken()) state.user = null;
   }
   applyStaffNav();
 }
@@ -629,13 +637,56 @@ function renderCart() {
 
 // ==================== PRODUCT DETAIL MODAL ====================
 
+const PDP_CACHE_KEY = 'q7_pdp_cache_v1';
+
+function readPdpCache() {
+  try {
+    const raw = localStorage.getItem(PDP_CACHE_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePdpCache(id, data) {
+  try {
+    const cache = readPdpCache();
+    cache[id] = data;
+    const ids = Object.keys(cache);
+    if (ids.length > 20) delete cache[ids[0]];
+    localStorage.setItem(PDP_CACHE_KEY, JSON.stringify(cache));
+  } catch { /* ignore quota */ }
+}
+
 async function openProductModal(productId) {
   const body = $('productModalBody');
-  body.innerHTML = '<p style="padding:30px;text-align:center;color:var(--text-muted)">Loading product details...</p>';
   openModal('productModal');
+  body.dataset.pdpId = String(productId);
+
+  // Show saved details at once, then fetch fresh details in the background.
+  const cached = readPdpCache()[productId];
+  if (cached) {
+    renderProductModal(body, productId, cached);
+  } else {
+    body.innerHTML = '<p style="padding:30px;text-align:center;color:var(--text-muted)">Loading product details...</p>';
+  }
 
   try {
-    const { product: p, reviews, review_status: reviewStatus = 'guest' } = await api.getProduct(productId);
+    const data = await api.getProduct(productId);
+    writePdpCache(productId, data);
+    const stillOpen = body.dataset.pdpId === String(productId) && !$('productModal').classList.contains('hidden');
+    if (stillOpen) renderProductModal(body, productId, data);
+  } catch (err) {
+    if (!cached) {
+      body.innerHTML = `<p style="padding:30px;color:var(--danger)">${esc(err.message)}</p>`;
+    }
+  }
+}
+
+function renderProductModal(body, productId, data) {
+  {
+    const { product: p, reviews, review_status: reviewStatus = 'guest' } = data;
     let selectedSize = (p.sizes && p.sizes[0]) || 'M';
     let selectedColor = (p.colors && p.colors[0] && p.colors[0].name) || 'Default';
     let qty = 1;
@@ -853,8 +904,6 @@ async function openProductModal(productId) {
         toast(err.message, 'error');
       }
     });
-  } catch (err) {
-    body.innerHTML = `<p style="padding:30px;color:var(--danger)">${esc(err.message)}</p>`;
   }
 }
 
@@ -1403,11 +1452,13 @@ async function init() {
   if (cachedStore) applyStorefront(cachedStore);
   const cachedProducts = readCache(PRODUCTS_CACHE_KEY);
   if (cachedProducts) applyProducts(cachedProducts);
+  const hadCache = Boolean(cachedStore || cachedProducts);
 
   try {
     await Promise.all([loadStorefront(), loadProducts(), loadCurrentUser()]);
   } catch (err) {
-    toast(`Backend connection issue: ${err.message}`, 'error');
+    // Keep the cached shop on screen when the server is slow or asleep.
+    if (!hadCache) toast(`Backend connection issue: ${err.message}`, 'error');
   }
 
   // Subscribe to backend SSE stream so DB changes reflect in real time on the storefront
