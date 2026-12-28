@@ -1,4 +1,5 @@
 import { api, getAuthToken } from './api.js';
+import { mediaUrl } from './config.js';
 
 const gate = document.getElementById('customGate');
 const editor = document.getElementById('customEditor');
@@ -17,6 +18,19 @@ const STAGE_VIEW_H = STAGE_VIEW_W / STAGE_ASPECT;
 const STICKER_BASE = 0.2;
 // Width of the design texture in pixels.
 const LAYOUT_W = 1200;
+
+// Print size is set by the image size on the T-shirt. It is not chosen by the customer.
+// The percent is the same as the "Image size" control: 30% = Small, 50-60% = Medium, 80% = Large.
+const PRINT_RATES = { small: 299, medium: 499, large: 799 };
+const PRINT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
+const PRINT_AREAS = { small: 'chest', medium: 'armpit to armpit', large: 'full T-shirt' };
+const PRINT_SMALL_BELOW = 0.45;
+const PRINT_LARGE_FROM = 0.75;
+function printCategoryForSize(size) {
+  if (size < PRINT_SMALL_BELOW) return 'small';
+  if (size < PRINT_LARGE_FROM) return 'medium';
+  return 'large';
+}
 
 // Max width for uploaded images before compression (prevents huge files from freezing the UI)
 const MAX_UPLOAD_WIDTH = 1600;
@@ -101,7 +115,9 @@ function buildTeePreview(canvas, teeUrl, sideKey) {
   });
 }
 
-function askBuyOptions() {
+function askBuyOptions(printCategory, rate) {
+  const printLabel = PRINT_LABELS[printCategory] || 'Medium';
+  const printArea = PRINT_AREAS[printCategory] || 'armpit to armpit';
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto';
@@ -118,14 +134,14 @@ function askBuyOptions() {
             <option value="XXL">XXL</option>
           </select>
         </div>
-        <div style="margin-bottom:16px">
-          <label style="display:block;font-size:12px;color:#a1a1aa;margin-bottom:6px">Print size (sample rate)</label>
-          <select id="buyPrint" style="width:100%;padding:10px;border-radius:8px;background:#1f1f25;color:#f5f5f7;border:1px solid rgba(255,255,255,.12)">
-            <option value="small">Small (chest) - ₹299</option>
-            <option value="medium" selected>Medium (armpit) - ₹499</option>
-            <option value="large">Large (full) - ₹799</option>
-          </select>
+        <div style="margin-bottom:10px;padding:10px 12px;border-radius:8px;background:#1f1f25;border:1px solid rgba(255,255,255,.12);display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div>
+            <div style="font-size:12px;color:#a1a1aa">Print size (from your image size)</div>
+            <div style="font-size:13.5px;font-weight:700;margin-top:2px">${printLabel} (${printArea})</div>
+          </div>
+          <strong style="color:#f5d061;font-size:16px">₹${rate}</strong>
         </div>
+        <p style="margin:0 0 14px;font-size:12px;color:#a1a1aa;line-height:1.5">To change the print size, resize the image on the T-shirt and buy again.</p>
         <div style="display:flex;gap:10px;justify-content:flex-end">
           <button type="button" id="buyOptsCancel" class="btn-outline">Cancel</button>
           <button type="button" id="buyOptsOk" class="btn-gold">Continue</button>
@@ -135,9 +151,8 @@ function askBuyOptions() {
     document.body.appendChild(overlay);
     overlay.querySelector('#buyOptsOk').addEventListener('click', () => {
       const size = overlay.querySelector('#buySize').value;
-      const print = overlay.querySelector('#buyPrint').value;
       overlay.remove();
-      resolve({ size, print });
+      resolve({ size });
     });
     overlay.querySelector('#buyOptsCancel').addEventListener('click', () => {
       overlay.remove();
@@ -183,14 +198,16 @@ function confirmDesign(frontDataUrl, backDataUrl) {
           ` : `<p style="color:#a1a1aa">No design to preview.</p>`}
         </div>
 
-        <div style="display:flex;gap:10px;justify-content:flex-end">
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
           <button type="button" id="confirmBuyCancel" class="btn-outline">Cancel</button>
+          <button type="button" id="confirmBuyEdit" class="btn-outline">Edit Design</button>
           <button type="button" id="confirmBuyOk" class="btn-gold">Yes, buy this</button>
         </div>
       </div>
     `;
     document.body.appendChild(overlay);
-    overlay.querySelector('#confirmBuyOk').addEventListener('click', () => { overlay.remove(); resolve(true); });
+    overlay.querySelector('#confirmBuyOk').addEventListener('click', () => { overlay.remove(); resolve('buy'); });
+    overlay.querySelector('#confirmBuyEdit').addEventListener('click', () => { overlay.remove(); resolve('edit'); });
     overlay.querySelector('#confirmBuyCancel').addEventListener('click', () => { overlay.remove(); resolve(false); });
   });
 }
@@ -227,6 +244,8 @@ async function startViewer() {
   const controlsBox = document.getElementById('designControls');
   const sizeInput = document.getElementById('designSize');
   const sizeVal = document.getElementById('designSizeVal');
+  const printSizeChip = document.getElementById('designPrintSize');
+  const printSizeRate = document.getElementById('designPrintRate');
   const removeBtn = document.getElementById('removeDesign');
   const saveBtn = document.getElementById('saveDesign');
   const saveStatus = document.getElementById('saveStatus');
@@ -240,6 +259,8 @@ async function startViewer() {
   const layerCount = document.getElementById('layerCount');
   const tabs = [document.getElementById('tabFront'), document.getElementById('tabBack')];
   const SIDES = ['front', 'back'];
+  // Id of the saved account design that is open in the editor (0 = new design).
+  let savedDesignId = 0;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -297,8 +318,10 @@ async function startViewer() {
       dataUrl: '',
       fileName,
       file: file || null,
+      // Server URL of the uploaded image file, so it is uploaded only once.
+      rawUrl: '',
       aspect: img.naturalWidth / img.naturalHeight,
-      size: 1,
+      size: 0.6,
       cx: 0.5,
       cy: 0.5,
       wFrac: 0,
@@ -498,6 +521,19 @@ async function startViewer() {
       img.alt = layer.fileName;
       img.draggable = false;
       el.appendChild(img);
+      // Four corner dots to resize the image (like Word / PowerPoint).
+      for (const dir of ['nw', 'ne', 'sw', 'se']) {
+        const handle = document.createElement('span');
+        handle.className = `sticker-handle ${dir}`;
+        handle.dataset.handle = dir;
+        handle.setAttribute('aria-hidden', 'true');
+        el.appendChild(handle);
+        handle.addEventListener('pointerdown', (e) => onResizeDown(e, layer.id, handle, dir));
+        handle.addEventListener('pointermove', onResizeMove);
+        handle.addEventListener('pointerup', onResizeUp);
+        handle.addEventListener('pointercancel', onResizeUp);
+        handle.addEventListener('lostpointercapture', onResizeUp);
+      }
       placeStickerEl(el, layer);
       el.addEventListener('pointerdown', (e) => onStickerDown(e, layer.id, el));
       el.addEventListener('pointermove', onStickerMove);
@@ -518,6 +554,34 @@ async function startViewer() {
       <button type="button" class="layer-btn" data-act="down" title="Send backward" aria-label="Send backward"${canDown ? '' : ' disabled'}>↓</button>
       <button type="button" class="layer-btn layer-del" data-act="del" title="Remove this image" aria-label="Remove this image">×</button>
     </div>`;
+  }
+
+  // Print size of all images together: the largest image sets the rate.
+  function designPrintCategory() {
+    let best = 'small';
+    for (const sideKey of SIDES) {
+      for (const l of designs[sideKey].layers) {
+        const cat = printCategoryForSize(l.wFrac / STICKER_BASE);
+        if (cat === 'large' || (cat === 'medium' && best === 'small')) best = cat;
+      }
+    }
+    return best;
+  }
+
+  // Update the size slider, the percent label and the print size chip.
+  function updateSizeControls(layer) {
+    if (!layer) return;
+    const pct = Math.round(layer.size * 100);
+    const min = Number(sizeInput.min) || 20;
+    const max = Number(sizeInput.max) || 300;
+    sizeInput.value = String(clamp(pct, min, max));
+    sizeVal.textContent = `${pct}%`;
+    const cat = printCategoryForSize(layer.wFrac / STICKER_BASE);
+    if (printSizeChip) {
+      printSizeChip.textContent = PRINT_LABELS[cat];
+      printSizeChip.dataset.size = cat;
+    }
+    if (printSizeRate) printSizeRate.textContent = `₹${PRINT_RATES[cat]}`;
   }
 
   // Update the tabs, the picture, the layer list and the size slider.
@@ -553,12 +617,10 @@ async function startViewer() {
     }
 
     if (layer) {
-      const pct = Math.round(layer.size * 100);
-      sizeInput.value = String(pct);
-      sizeVal.textContent = `${pct}%`;
+      updateSizeControls(layer);
     } else {
-      sizeInput.value = '100';
-      sizeVal.textContent = '100%';
+      sizeInput.value = '60';
+      sizeVal.textContent = '60%';
     }
   }
 
@@ -687,6 +749,67 @@ async function startViewer() {
     drag = null;
   }
 
+  // Resize the selected image with the four corner dots. The opposite corner stays fixed.
+  let resizing = null;
+
+  function onResizeDown(e, layerId, handle, dir) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const layer = layerById(activeSide, layerId);
+    if (!layer) return;
+    e.preventDefault();
+    e.stopPropagation();
+    selectLayer(layerId);
+    const rect = designStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const sx = dir.includes('e') ? 1 : -1;
+    const sy = dir.includes('s') ? 1 : -1;
+    resizing = {
+      pointerId: e.pointerId,
+      layerId,
+      handle,
+      rect,
+      sx,
+      sy,
+      aspect: layer.aspect || 1,
+      // The corner that does not move, in stage fractions.
+      ax: layer.cx - sx * layer.wFrac / 2,
+      ay: layer.cy - sy * layer.hFrac / 2
+    };
+    try { handle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    handle.classList.add('active');
+  }
+
+  function onResizeMove(e) {
+    if (!resizing || e.pointerId !== resizing.pointerId) return;
+    const layer = layerById(activeSide, resizing.layerId);
+    if (!layer) return;
+    const { rect, sx, sy, aspect, ax, ay } = resizing;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    const wFromX = sx * (px - ax);
+    // Height change converted to the same width scale, so the image keeps its shape.
+    const wFromY = sy * (py - ay) * aspect / STAGE_ASPECT;
+    const maxW = Math.max(0.01, Math.min(0.6, aspect / STAGE_ASPECT));
+    const minW = Math.min(0.04, maxW);
+    const wFrac = clamp(Math.abs(wFromX) >= Math.abs(wFromY) ? wFromX : wFromY, minW, maxW);
+    const hFrac = wFrac * STAGE_ASPECT / aspect;
+    layer.size = wFrac / STICKER_BASE;
+    layer.cx = ax + sx * wFrac / 2;
+    layer.cy = ay + sy * hFrac / 2;
+    applyLayerSize(layer);
+    const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
+    if (el) placeStickerEl(el, layer);
+    updateSizeControls(layer);
+    scheduleRedraw(activeSide);
+  }
+
+  function onResizeUp(e) {
+    if (!resizing || (e && e.pointerId !== resizing.pointerId)) return;
+    if (resizing.handle) resizing.handle.classList.remove('active');
+    resizing = null;
+    syncUI();
+  }
+
   /* ----- Upload / size / remove (for the active side) ----- */
 
   function showError(text) {
@@ -746,8 +869,8 @@ async function startViewer() {
     const layer = selectedLayer();
     if (!layer) return;
     layer.size = Number(sizeInput.value) / 100;
-    sizeVal.textContent = `${sizeInput.value}%`;
     applyLayerSize(layer);
+    updateSizeControls(layer);
     const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
     if (el) placeStickerEl(el, layer);
     scheduleRedraw(activeSide);
@@ -848,17 +971,19 @@ async function startViewer() {
     saveBtn.disabled = true;
     saveStatus.textContent = 'Saving...';
     try {
-      // Upload raw images once each.
-      const rawMap = new Map();
+      // Upload each image file once. Images that are already on the server are reused.
       for (const side of SIDES) {
         for (const l of designs[side].layers) {
-          if (l.file && !rawMap.has(l.file)) rawMap.set(l.file, null);
+          if (l.rawUrl) continue;
+          if (l.file) {
+            const dataUrl = await readFileAsDataUrl(l.file);
+            l.rawUrl = (await api.uploadImage(dataUrl)).url;
+          } else if (String(l.dataUrl || '').startsWith('data:')) {
+            l.rawUrl = (await api.uploadImage(l.dataUrl)).url;
+          } else {
+            l.rawUrl = l.url || '';
+          }
         }
-      }
-      for (const [file] of rawMap) {
-        const dataUrl = await readFileAsDataUrl(file);
-        const res = await api.uploadImage(dataUrl);
-        rawMap.set(file, res.url);
       }
 
       let frontUrl = '';
@@ -886,21 +1011,28 @@ async function startViewer() {
           aspect: l.aspect,
           wFrac: l.wFrac,
           hFrac: l.hFrac,
-          raw_image_url: l.file ? (rawMap.get(l.file) || l.dataUrl || '') : (l.dataUrl || l.url || '')
+          raw_image_url: l.rawUrl || ''
         }));
       }
-      const rawImages = [...new Set([...rawMap.values()].filter(Boolean))];
+      const rawImages = [...new Set([
+        ...SIDES.flatMap(side => designs[side].layers.map(l => l.rawUrl))
+      ].filter(Boolean))];
 
-      await api.saveCustomDesign({
+      const payload = {
         name: (designNameInput.value || '').trim(),
-        customer_email: '',
         image_front_url: frontUrl,
         image_back_url: backUrl,
         metadata,
-        raw_images: rawImages,
-        notes: ''
-      });
-      saveStatus.textContent = 'Saved to Back Office.';
+        raw_images: rawImages
+      };
+      if (savedDesignId) {
+        await api.updateMyDesign(savedDesignId, payload);
+        saveStatus.textContent = 'Design saved to your account.';
+      } else {
+        const res = await api.saveMyDesign(payload);
+        savedDesignId = Number(res.id) || 0;
+        saveStatus.textContent = 'Design saved to your account. Open My Account → My Designs to edit it again.';
+      }
     } catch (e) {
       saveStatus.textContent = `Save failed: ${e && e.message ? e.message : e}`;
     } finally {
@@ -910,7 +1042,6 @@ async function startViewer() {
 
   const saveImageBtn = document.getElementById('saveImage');
   const buyDesignBtn = document.getElementById('buyDesign');
-  const presetBtns = Array.from(document.querySelectorAll('[data-sticker-preset]'));
 
   if (saveImageBtn) {
     saveImageBtn.addEventListener('click', () => {
@@ -940,32 +1071,6 @@ async function startViewer() {
     }
   }
 
-  const STICKER_PRESETS = {
-    small: { size: 0.35, cx: 0.5, cy: 0.32 },
-    medium: { size: 0.6, cx: 0.5, cy: 0.45 },
-    large: { size: 0.9, cx: 0.5, cy: 0.5 }
-  };
-  presetBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const preset = STICKER_PRESETS[btn.dataset.stickerPreset];
-      if (!preset) return;
-      const layer = selectedLayer() || (activeDesign().layers.length ? activeDesign().layers[activeDesign().layers.length - 1] : null);
-      if (!layer) {
-        saveStatus.textContent = 'Add an image first.';
-        return;
-      }
-      layer.size = preset.size;
-      layer.cx = preset.cx;
-      layer.cy = preset.cy;
-      applyLayerSize(layer);
-      const el = stickerLayerEl.querySelector(`.design-sticker[data-id="${layer.id}"]`);
-      if (el) placeStickerEl(el, layer);
-      scheduleRedraw(activeSide);
-      syncUI();
-      saveStatus.textContent = `Applied ${btn.dataset.stickerPreset} sticker size.`;
-    });
-  });
-
   if (buyDesignBtn) {
     buyDesignBtn.addEventListener('click', async () => {
       const hasAny = designs.front.layers.length || designs.back.layers.length;
@@ -973,15 +1078,14 @@ async function startViewer() {
         saveStatus.textContent = 'Add at least one image before buying.';
         return;
       }
-      const choice = await askBuyOptions();
+      const printChoice = designPrintCategory();
+      const rate = PRINT_RATES[printChoice] || 499;
+      const choice = await askBuyOptions(printChoice, rate);
       if (!choice) {
         saveStatus.textContent = 'Purchase cancelled.';
         return;
       }
       const tshirtSize = choice.size;
-      const printChoice = choice.print;
-      const rates = { small: 299, medium: 499, large: 799 };
-      const rate = rates[printChoice] || 499;
       // Build preview images showing the design ON the t-shirt template,
       // so the customer can verify placement before buying.
       const frontData = designs.front.layers.length
@@ -991,8 +1095,13 @@ async function startViewer() {
         ? await buildTeePreview(printSides.back.canvas, TEE_BACK_URL, 'back')
         : '';
 
-      const ok = await confirmDesign(frontData, backData);
-      if (!ok) {
+      const result = await confirmDesign(frontData, backData);
+      if (result === 'edit') {
+        saveStatus.textContent = 'Edit your design, then click Buy this T-shirt again.';
+        designStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      if (!result) {
         saveStatus.textContent = 'Purchase cancelled.';
         return;
       }
@@ -1079,6 +1188,58 @@ async function startViewer() {
   }
 
   syncUI();
+
+  /* ----- Open a saved design from the account (custom-tshirts.html?design=ID) ----- */
+
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      // Needed so the design canvas can still be saved to a PNG file.
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Image could not load'));
+      img.src = src;
+    });
+  }
+
+  const loadDesignId = Number(new URLSearchParams(window.location.search).get('design'));
+  if (loadDesignId > 0) {
+    saveStatus.textContent = 'Loading your saved design...';
+    try {
+      const { design } = await api.getMyDesign(loadDesignId);
+      savedDesignId = Number(design.id) || 0;
+      designNameInput.value = design.name || '';
+      const metaSides = (design.metadata && design.metadata.sides) || {};
+      let loadedCount = 0;
+      for (const sideKey of SIDES) {
+        const list = Array.isArray(metaSides[sideKey]) ? metaSides[sideKey] : [];
+        for (const s of list) {
+          const rawPath = String(s.raw_image_url || '');
+          if (!rawPath) continue;
+          try {
+            const img = await loadImageEl(mediaUrl(rawPath));
+            const layer = makeLayer(img, mediaUrl(rawPath), s.file_name || 'Saved image', null);
+            layer.rawUrl = rawPath;
+            layer.size = Number(s.size) > 0 ? Number(s.size) : 0.6;
+            layer.cx = Number.isFinite(Number(s.cx)) ? Number(s.cx) : 0.5;
+            layer.cy = Number.isFinite(Number(s.cy)) ? Number(s.cy) : 0.5;
+            designs[sideKey].layers.push(layer);
+            loadedCount += 1;
+          } catch { /* skip an image that no longer exists */ }
+        }
+        if (designs[sideKey].layers.length) {
+          designs[sideKey].selectedId = designs[sideKey].layers[designs[sideKey].layers.length - 1].id;
+        }
+      }
+      if (!designs.front.layers.length && designs.back.layers.length) activeSide = 'back';
+      saveStatus.textContent = loadedCount
+        ? 'Loaded your saved design. You can edit it or buy it.'
+        : 'This saved design has no images.';
+    } catch (e) {
+      savedDesignId = 0;
+      saveStatus.textContent = `Could not load the saved design: ${e && e.message ? e.message : e}`;
+    }
+  }
 
   /* ----- Load the GLB model ----- */
 

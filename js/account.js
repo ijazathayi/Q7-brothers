@@ -9,6 +9,9 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let myOrders = [];
 let allProducts = [];
+let reviewableItems = [];
+let reviewedIds = [];
+let myDesigns = [];
 let activeTab = 'overview';
 
 function esc(str) {
@@ -85,7 +88,29 @@ function renderTab(tab) {
     const activeOrders = myOrders.filter(o => !['delivered', 'cancelled'].includes(o.status)).length;
     const totalSpent = myOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
     const savedCount = allProducts.filter(p => state.wishlist.includes(p.id)).length;
+    const reviewPrompt = reviewableItems.length ? `
+      <div class="acc-card" style="margin-bottom:20px;border-color:var(--border-gold)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+          <h3 style="font-family:var(--font-display);font-size:20px;text-transform:uppercase;margin:0">How was your order?</h3>
+          <span class="prod-badge">DELIVERED</span>
+        </div>
+        <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px">Your order is delivered. Share your experience with other customers.</p>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${reviewableItems.map(item => `
+            <div class="order-item-row" style="margin:0">
+              <img src="${esc(mediaUrl(item.image_url))}" alt="${esc(item.product_name)}" />
+              <div style="flex:1">
+                <strong>${esc(item.product_name)}</strong>
+                <div style="font-size:12px;color:var(--text-muted)">Order ${esc(item.order_number)}</div>
+              </div>
+              <button type="button" class="btn-gold btn-sm" data-review-product="${item.product_id}">Write a Review</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
     c.innerHTML = `
+      ${reviewPrompt}
       <div class="bento-grid">
         <div class="acc-card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
@@ -112,6 +137,7 @@ function renderTab(tab) {
           <h3 style="font-family:var(--font-display);font-size:22px;text-transform:uppercase">Quick Actions</h3>
           <button class="btn-gold btn-block" id="qaShopBtn">Explore New Drops</button>
           <button class="btn-outline btn-block" id="qaWishBtn">View Wishlist (${savedCount})</button>
+          <button class="btn-outline btn-block" id="qaDesignsBtn">My Designs (${myDesigns.length})</button>
           <button class="btn-outline btn-block" id="qaAddrBtn">Manage Addresses</button>
           <button class="btn-outline btn-block" id="qaProfBtn">Edit Profile & Password</button>
           <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-muted)">
@@ -123,8 +149,12 @@ function renderTab(tab) {
     $('goOrdersBtn')?.addEventListener('click', () => renderTab('orders'));
     $('qaShopBtn')?.addEventListener('click', () => { window.location.href = './index.html#catalog'; });
     $('qaWishBtn')?.addEventListener('click', () => renderTab('wishlist'));
+    $('qaDesignsBtn')?.addEventListener('click', () => renderTab('designs'));
     $('qaAddrBtn')?.addEventListener('click', () => renderTab('addresses'));
     $('qaProfBtn')?.addEventListener('click', () => renderTab('profile'));
+    c.querySelectorAll('[data-review-product]').forEach(btn => {
+      btn.addEventListener('click', () => openReviewModal(Number(btn.dataset.reviewProduct)));
+    });
     return;
   }
 
@@ -148,6 +178,11 @@ function renderTab(tab) {
                 <div style="flex:1">
                   <strong>${esc(i.product_name)}</strong>
                   <div style="font-size:12px;color:var(--text-muted)">Size ${esc(i.size)} • ${esc(i.color)} • Qty ${i.qty}</div>
+                  ${o.status === 'delivered' && i.product_id ? (
+                    reviewedIds.includes(Number(i.product_id))
+                      ? '<div class="review-done">✓ You reviewed this item</div>'
+                      : `<button type="button" class="btn-gold btn-sm" style="margin-top:6px" data-review-product="${Number(i.product_id)}">Write a Review</button>`
+                  ) : ''}
                 </div>
                 <strong>${formatMoney(i.line_total)}</strong>
               </div>
@@ -160,6 +195,55 @@ function renderTab(tab) {
         </article>
       `).join('') : '<div class="acc-card"><p style="color:var(--text-muted)">You have not placed any orders yet.</p></div>'}
     `;
+    c.querySelectorAll('[data-review-product]').forEach(btn => {
+      btn.addEventListener('click', () => openReviewModal(Number(btn.dataset.reviewProduct)));
+    });
+    return;
+  }
+
+  if (tab === 'designs') {
+    c.innerHTML = `
+      <h2 class="acc-section-title">My Designs (${myDesigns.length})</h2>
+      ${myDesigns.length ? `
+        <div class="design-grid">
+          ${myDesigns.map(d => {
+            const preview = d.image_front_url || d.image_back_url || '';
+            const sides = (d.metadata && d.metadata.sides) || {};
+            const imgCount = ['front', 'back'].reduce((n, k) => n + (Array.isArray(sides[k]) ? sides[k].length : 0), 0);
+            const date = String(d.updated_at || d.created_at || '').slice(0, 10);
+            return `
+              <article class="design-card">
+                <div class="design-thumb">
+                  <img src="${esc(mediaUrl(preview))}" alt="${esc(d.name || 'Custom design')}" />
+                </div>
+                <div class="design-info">
+                  <strong>${esc(d.name || 'Untitled design')}</strong>
+                  <div class="design-meta">${imgCount} image(s) • Updated ${esc(date)}</div>
+                  <div class="design-actions">
+                    <a class="btn-gold btn-sm" href="./custom-tshirts.html?design=${d.id}">Edit Design</a>
+                    <button type="button" class="btn-outline btn-sm" data-del-design="${d.id}">Delete</button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      ` : '<div class="acc-card"><p style="color:var(--text-muted)">No saved designs yet. Open the Custom T-Shirts Editor, make a design, and click Save Design. Your designs stay here for next time.</p></div>'}
+    `;
+    c.querySelectorAll('[data-del-design]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.delDesign);
+        if (!window.confirm('Delete this saved design?')) return;
+        try {
+          await api.deleteMyDesign(id);
+          myDesigns = myDesigns.filter(d => d.id !== id);
+          toast('Design deleted', 'success');
+          renderTab('designs');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
     return;
   }
 
@@ -321,6 +405,73 @@ function renderTab(tab) {
   }
 }
 
+// Ask for a review after the order is delivered. Shown when a delivered item is not reviewed yet.
+function openReviewModal(productId) {
+  const item = reviewableItems.find(r => r.product_id === productId);
+  if (!item) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'review-overlay';
+  overlay.innerHTML = `
+    <div class="review-dialog">
+      <h3 class="modal-title" style="font-size:22px">Write a Review</h3>
+      <p class="modal-subtitle" style="margin-bottom:14px">${esc(item.product_name)}</p>
+      <form id="accReviewForm" class="stack-form">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Your Name</label>
+            <input type="text" value="${esc(currentUser.name || '')}" readonly style="opacity:.75" />
+          </div>
+          <div class="form-group">
+            <label>Rating</label>
+            <select id="accRevRating">
+              <option value="5">5 Stars — Exceptional</option>
+              <option value="4">4 Stars — Great</option>
+              <option value="3">3 Stars — Good</option>
+              <option value="2">2 Stars — Fair</option>
+              <option value="1">1 Star — Poor</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Headline</label>
+          <input type="text" id="accRevTitle" placeholder="Sum up your experience" />
+        </div>
+        <div class="form-group">
+          <label>Review</label>
+          <textarea id="accRevComment" rows="3" placeholder="How is the fit, fabric, and print quality?" required></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button type="button" class="btn-outline" id="accRevCancel">Cancel</button>
+          <button type="submit" class="btn-gold">Submit Review</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+  overlay.querySelector('#accRevCancel').addEventListener('click', () => overlay.remove());
+  overlay.querySelector('#accReviewForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api.submitReview(productId, {
+        customer_name: currentUser.name,
+        rating: Number(overlay.querySelector('#accRevRating').value),
+        title: overlay.querySelector('#accRevTitle').value.trim(),
+        comment: overlay.querySelector('#accRevComment').value.trim()
+      });
+      overlay.remove();
+      toast('Thank you! Your review has been published.', 'success');
+      const ordersRes = await api.getMyOrders();
+      myOrders = ordersRes.orders || [];
+      reviewableItems = ordersRes.reviewable || [];
+      reviewedIds = ordersRes.reviewed_product_ids || [];
+      renderTab(activeTab);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
 function wireEvents() {
   $('tabLoginBtn').addEventListener('click', () => {
     $('tabLoginBtn').classList.add('active');
@@ -391,14 +542,18 @@ function wireEvents() {
 }
 
 async function loadUserData() {
-  const [sfRes, ordersRes, prodsRes] = await Promise.all([
+  const [sfRes, ordersRes, prodsRes, designsRes] = await Promise.all([
     api.getStorefront(),
     api.getMyOrders(),
-    api.getProducts()
+    api.getProducts(),
+    api.getMyDesigns().catch(() => ({ designs: [] }))
   ]);
   state.settings = sfRes.settings || {};
   myOrders = ordersRes.orders || [];
+  reviewableItems = ordersRes.reviewable || [];
+  reviewedIds = ordersRes.reviewed_product_ids || [];
   allProducts = prodsRes.products || [];
+  myDesigns = designsRes.designs || [];
 }
 
 async function init() {

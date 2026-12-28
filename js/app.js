@@ -633,12 +633,61 @@ async function openProductModal(productId) {
   openModal('productModal');
 
   try {
-    const { product: p, reviews } = await api.getProduct(productId);
+    const { product: p, reviews, review_status: reviewStatus = 'guest' } = await api.getProduct(productId);
     let selectedSize = (p.sizes && p.sizes[0]) || 'M';
     let selectedColor = (p.colors && p.colors[0] && p.colors[0].name) || 'Default';
     let qty = 1;
     const gallery = p.gallery && p.gallery.length ? p.gallery : [p.image_url];
     const outOfStock = p.stock_qty <= 0;
+
+    // Only a customer with a delivered order can write a review.
+    let reviewActionHtml = '';
+    const reviewNote = (title, text, btnHtml = '') => `
+      <div class="review-note">
+        <strong>${title}</strong>
+        <p>${text}</p>
+        ${btnHtml}
+      </div>`;
+    if (reviewStatus === 'eligible') {
+      reviewActionHtml = `
+        <form id="reviewForm" class="stack-form" style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
+          <strong style="font-size:13px">Write a Review</strong>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Your Name</label>
+              <input type="text" id="revName" value="${esc(state.user?.name || '')}" readonly style="opacity:.75" required />
+            </div>
+            <div class="form-group">
+              <label>Rating</label>
+              <select id="revRating">
+                <option value="5">5 Stars — Exceptional</option>
+                <option value="4">4 Stars — Great</option>
+                <option value="3">3 Stars — Good</option>
+                <option value="2">2 Stars — Fair</option>
+                <option value="1">1 Star — Poor</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Headline</label>
+            <input type="text" id="revTitle" placeholder="Sum up your experience" />
+          </div>
+          <div class="form-group">
+            <label>Review</label>
+            <textarea id="revComment" rows="2" placeholder="How is the fit, fabric, and print quality?" required></textarea>
+          </div>
+          <button type="submit" class="btn-outline btn-sm">Submit Review</button>
+        </form>
+      `;
+    } else if (reviewStatus === 'reviewed') {
+      reviewActionHtml = reviewNote('Thank you for your review!', 'You already shared your experience for this product.');
+    } else if (reviewStatus === 'awaiting_delivery') {
+      reviewActionHtml = reviewNote('Review after delivery', 'Your order is on the way. You can write a review after the order is delivered.');
+    } else if (reviewStatus === 'guest') {
+      reviewActionHtml = reviewNote('Bought this product?', 'Sign in to write a review. Only customers who bought this product can review it.', '<button type="button" class="btn-outline btn-sm" id="reviewSignInBtn">Sign In</button>');
+    } else {
+      reviewActionHtml = reviewNote('Only verified buyers can review', 'Please buy this product first. You can write a review after the order is delivered.');
+    }
 
     body.innerHTML = `
       <div class="pdp-grid">
@@ -656,7 +705,7 @@ async function openProductModal(productId) {
           <div class="prod-price-row" style="margin:8px 0 14px">
             <span class="prod-price" style="font-size:28px">${formatMoney(p.price)}</span>
             ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare" style="font-size:16px">${formatMoney(p.compare_price)}</span>` : ''}
-            <span class="prod-rating" style="margin-left:auto">★ ${Number(p.rating || 4.8).toFixed(1)} (${reviews.length} reviews)</span>
+            <button type="button" class="prod-rating pdp-rating-jump" id="pdpRatingJump" style="margin-left:auto" title="Go to customer reviews">★ ${Number(p.rating || 4.8).toFixed(1)} (${reviews.length} reviews)</button>
           </div>
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">${esc(p.description)}</p>
 
@@ -702,8 +751,12 @@ async function openProductModal(productId) {
         </div>
       </div>
 
-      <div class="reviews-block">
-        <h3 style="font-family:var(--font-display);font-size:22px;text-transform:uppercase;margin-bottom:14px">Customer Reviews (${reviews.length})</h3>
+      <div class="reviews-block" id="pdpReviews">
+        <button type="button" class="reviews-toggle" id="pdpReviewsToggle" aria-expanded="false" aria-controls="pdpReviewsPanel">
+          <span>Customer Reviews (${reviews.length})</span>
+          <span class="reviews-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="reviews-panel hidden" id="pdpReviewsPanel">
         <div id="pdpReviewsList">
           ${reviews.length ? reviews.map(r => `
             <div class="review-card">
@@ -717,44 +770,23 @@ async function openProductModal(productId) {
           `).join('') : '<p style="color:var(--text-muted);font-size:13px">Be the first to review this piece!</p>'}
         </div>
 
-        ${state.user ? `
-        <form id="reviewForm" class="stack-form" style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
-          <strong style="font-size:13px">Write a Review</strong>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label>Your Name</label>
-              <input type="text" id="revName" value="${esc(state.user.name || '')}" required />
-            </div>
-            <div class="form-group">
-              <label>Rating</label>
-              <select id="revRating">
-                <option value="5">5 Stars — Exceptional</option>
-                <option value="4">4 Stars — Great</option>
-                <option value="3">3 Stars — Good</option>
-                <option value="2">2 Stars — Fair</option>
-                <option value="1">1 Star — Poor</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Headline</label>
-            <input type="text" id="revTitle" placeholder="Sum up your experience" />
-          </div>
-          <div class="form-group">
-            <label>Review</label>
-            <textarea id="revComment" rows="2" placeholder="How is the fit, fabric, and print quality?" required></textarea>
-          </div>
-          <button type="submit" class="btn-outline btn-sm">Submit Review</button>
-        </form>
-        ` : `
-        <div style="margin-top:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px">
-          <strong style="font-size:13px">Write a Review</strong>
-          <p style="color:var(--text-muted);font-size:13px;margin:6px 0 10px">Sign in to your Q7 Brothers account to share your review.</p>
-          <button type="button" class="btn-outline btn-sm" id="reviewSignInBtn">Sign In to Write a Review</button>
-        </div>
-        `}
+                ${reviewActionHtml}
+      </div>
       </div>
     `;
+
+    const reviewsPanel = $('pdpReviewsPanel');
+    const reviewsToggle = $('pdpReviewsToggle');
+    const setReviewsOpen = (open) => {
+      reviewsPanel.classList.toggle('hidden', !open);
+      reviewsToggle.setAttribute('aria-expanded', String(open));
+      reviewsToggle.classList.toggle('open', open);
+    };
+    reviewsToggle.addEventListener('click', () => setReviewsOpen(reviewsPanel.classList.contains('hidden')));
+    $('pdpRatingJump')?.addEventListener('click', () => {
+      setReviewsOpen(true);
+      $('pdpReviews').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
 
     body.querySelectorAll('.pdp-thumb').forEach(th => {
       th.addEventListener('click', () => {

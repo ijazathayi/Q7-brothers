@@ -93,37 +93,47 @@
 
         <aside class="editor-side editor-upload">
           <div class="editor-panel">
-            <h3>Add Your Image</h3>
-            <p class="editor-help">Pick a PNG, JPG or WEBP image. PNG images with a transparent background look best. It goes on the <strong id="designTarget" class="target-side">Front</strong>.</p>
-            <label class="btn-gold btn-block upload-btn" for="designFile">Upload Image</label>
-            <input id="designFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
-            <p id="designError" class="editor-error hidden"></p>
+            <div class="panel-section">
+              <h3>Add Your Image</h3>
+              <p class="editor-help">Pick a PNG, JPG or WEBP image. PNG images with a transparent background look best.</p>
+              <label class="upload-drop" for="designFile">
+                <span class="upload-drop-icon" aria-hidden="true">+</span>
+                <span class="upload-drop-text">
+                  <strong>Upload Image</strong>
+                  <span>PNG, JPG or WEBP</span>
+                </span>
+              </label>
+              <input id="designFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              <p class="upload-target">Goes on <strong id="designTarget" class="target-side">Front</strong></p>
+              <p id="designError" class="editor-error hidden"></p>
+            </div>
 
-            <div id="designControls" class="hidden">
-              <div class="design-field">
-                <label for="designSize">Selected image size <span id="designSizeVal">100%</span></label>
-                <input id="designSize" type="range" min="30" max="200" step="1" value="100" />
+            <div id="designControls" class="panel-section hidden">
+              <div class="panel-label">Selected Image</div>
+              <div class="print-size-row">
+                <span class="print-size-chip" id="designPrintSize">Medium</span>
+                <span class="print-size-rate" id="designPrintRate">₹499</span>
               </div>
+              <div class="design-field">
+                <label for="designSize">Image size <span id="designSizeVal">60%</span></label>
+                <input id="designSize" type="range" min="20" max="300" step="1" value="60" />
+              </div>
+              <p class="editor-help" style="margin:8px 0 10px">Drag the four corner dots on the image to resize it. The print size and rate follow the image size.</p>
               <button id="removeDesign" type="button" class="btn-outline btn-sm btn-block">Remove Image</button>
             </div>
 
-            <div class="design-field" style="margin-top:14px">
-              <label for="designName">Design name</label>
-              <input id="designName" type="text" placeholder="e.g. Customer logo tee" />
-            </div>
-            <button id="saveDesign" type="button" class="btn-gold btn-block" style="margin-top:10px">Save Design to Back Office</button>
-            <button id="saveImage" type="button" class="btn-outline btn-block" style="margin-top:8px">Save Image (PNG)</button>
-            <button id="buyDesign" type="button" class="btn-gold btn-block" style="margin-top:8px">Buy this T-shirt</button>
-            <p id="saveStatus" class="editor-help" style="margin-top:8px"></p>
-
-            <div class="design-field" style="margin-top:14px">
-              <label>Sticker size presets</label>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-                <button type="button" class="btn-outline btn-sm" data-sticker-preset="small">Small (chest)</button>
-                <button type="button" class="btn-outline btn-sm" data-sticker-preset="medium">Medium (armpit)</button>
-                <button type="button" class="btn-outline btn-sm" data-sticker-preset="large">Large (full)</button>
+            <div class="panel-section">
+              <div class="design-field" style="margin-top:0">
+                <label for="designName">Design name</label>
+                <input id="designName" type="text" placeholder="e.g. Customer logo tee" />
               </div>
-              <p class="editor-help" style="margin-top:6px">Sample rates: Small ₹299 • Medium ₹499 • Large ₹799</p>
+              <button id="buyDesign" type="button" class="btn-gold btn-block" style="margin-top:12px">Buy this T-shirt</button>
+              <p class="editor-help" style="margin:10px 0 0">Saved designs stay in My Account → My Designs. Open them again to edit or buy.</p>
+              <div class="panel-btn-grid">
+                <button id="saveDesign" type="button" class="btn-outline btn-sm">Save Design</button>
+                <button id="saveImage" type="button" class="btn-outline btn-sm">Save PNG</button>
+              </div>
+              <p id="saveStatus" class="editor-help status-line"></p>
             </div>
           </div>
         </aside>

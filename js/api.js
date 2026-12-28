@@ -125,13 +125,22 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(payload)
   }),
-  uploadImage: (dataUrl) => request('/api/admin/upload', {
+  uploadImage: (dataUrl) => request('/api/account/upload', {
     method: 'POST',
     body: JSON.stringify({ dataUrl })
   }),
-  saveCustomDesign: (payload) => request('/api/admin/custom-designs', {
+  getMyDesigns: () => request('/api/account/designs'),
+  getMyDesign: (id) => request(`/api/account/designs/${id}`),
+  saveMyDesign: (payload) => request('/api/account/designs', {
     method: 'POST',
     body: JSON.stringify(payload)
+  }),
+  updateMyDesign: (id, payload) => request(`/api/account/designs/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  }),
+  deleteMyDesign: (id) => request(`/api/account/designs/${id}`, {
+    method: 'DELETE'
   })
 };
 

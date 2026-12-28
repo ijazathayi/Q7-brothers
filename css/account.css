@@ -320,6 +320,61 @@
   border-color: var(--border-gold);
 }
 
+/* Saved custom T-shirt designs */
+.design-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.design-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.design-thumb {
+  aspect-ratio: 620 / 500;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: radial-gradient(circle at 50% 42%, #262630 0%, #17171d 70%, #111115 100%);
+  border-bottom: 1px solid var(--border);
+}
+
+.design-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.design-info {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.design-info strong {
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.design-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.design-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 900px) {
   .auth-layout, .bento-grid {
     grid-template-columns: 1fr;
