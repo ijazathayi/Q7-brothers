@@ -23,6 +23,69 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+const TEE_IMAGES = { front: './assets/tee-front.png', back: './assets/tee-back.png' };
+
+// Sides of a saved design that have a print image.
+function designSides(design) {
+  const sides = [];
+  if (design.image_front_url) sides.push('front');
+  if (design.image_back_url) sides.push('back');
+  return sides;
+}
+
+// 2D T-shirt mockup: the T-shirt template with the saved print image on top.
+// The print image has the same aspect ratio as the template, so it maps 1:1.
+function teeMockupHtml(design, side) {
+  const print = side === 'back' ? design.image_back_url : design.image_front_url;
+  return `
+    <div class="tee-mockup">
+      <img class="tee-mockup-base" src="${TEE_IMAGES[side]}" alt="" loading="lazy" />
+      ${print ? `<img class="tee-mockup-print" src="${esc(mediaUrl(print))}" alt="" loading="lazy" />` : ''}
+    </div>
+  `;
+}
+
+// Larger preview of a saved design on the 2D T-shirt (front and back).
+function openDesignPreview(design) {
+  const sides = designSides(design);
+  const overlay = document.createElement('div');
+  overlay.className = 'design-preview-overlay';
+  overlay.innerHTML = `
+    <div class="design-preview-dialog" role="dialog" aria-modal="true" aria-label="Design preview">
+      <div class="design-preview-head">
+        <div>
+          <h3 class="design-preview-title">${esc(design.name || 'Untitled design')}</h3>
+          <p class="design-preview-sub">This is how your design looks on the T-shirt.</p>
+        </div>
+        <button type="button" class="design-preview-close" aria-label="Close preview">✕</button>
+      </div>
+      <div class="design-preview-body">
+        ${sides.length ? sides.map(side => `
+          <figure class="design-preview-view">
+            ${teeMockupHtml(design, side)}
+            <figcaption>${side === 'back' ? 'Back view' : 'Front view'}</figcaption>
+          </figure>
+        `).join('') : '<p class="design-preview-empty">This design has no print image yet. Open the editor to add your image.</p>'}
+      </div>
+      <div class="design-preview-actions">
+        <button type="button" class="btn-outline" data-close-preview>Close</button>
+        <a class="btn-gold" href="./custom-tshirts.html?design=${Number(design.id)}">Edit Design</a>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  overlay.querySelector('.design-preview-close').addEventListener('click', close);
+  overlay.querySelector('[data-close-preview]').addEventListener('click', close);
+  overlay.querySelector('.design-preview-close').focus();
+}
+
 function toast(msg, type = 'info') {
   const stack = $('toastStack');
   const el = document.createElement('div');
@@ -208,18 +271,21 @@ function renderTab(tab) {
       ${myDesigns.length ? `
         <div class="design-grid">
           ${myDesigns.map(d => {
-            const preview = d.image_front_url || d.image_back_url || '';
-            const sides = (d.metadata && d.metadata.sides) || {};
-            const imgCount = ['front', 'back'].reduce((n, k) => n + (Array.isArray(sides[k]) ? sides[k].length : 0), 0);
+            const designSideList = designSides(d);
+            const cover = designSideList[0] || 'front';
+            const metaSides = (d.metadata && d.metadata.sides) || {};
+            const imgCount = ['front', 'back'].reduce((n, k) => n + (Array.isArray(metaSides[k]) ? metaSides[k].length : 0), 0);
             const date = String(d.updated_at || d.created_at || '').slice(0, 10);
+            const sideLabel = designSideList.length > 1 ? 'Front + Back' : designSideList[0] === 'back' ? 'Back' : 'Front';
             return `
               <article class="design-card">
-                <div class="design-thumb">
-                  <img src="${esc(mediaUrl(preview))}" alt="${esc(d.name || 'Custom design')}" />
-                </div>
+                <button type="button" class="design-thumb" data-preview-design="${d.id}" aria-label="Preview ${esc(d.name || 'Untitled design')} on a T-shirt">
+                  ${teeMockupHtml(d, cover)}
+                  <span class="design-preview-hint">Click to preview</span>
+                </button>
                 <div class="design-info">
                   <strong>${esc(d.name || 'Untitled design')}</strong>
-                  <div class="design-meta">${imgCount} image(s) • Updated ${esc(date)}</div>
+                  <div class="design-meta">${sideLabel} print • ${imgCount} image(s) • Updated ${esc(date)}</div>
                   <div class="design-actions">
                     <a class="btn-gold btn-sm" href="./custom-tshirts.html?design=${d.id}">Edit Design</a>
                     <button type="button" class="btn-outline btn-sm" data-del-design="${d.id}">Delete</button>
@@ -231,6 +297,12 @@ function renderTab(tab) {
         </div>
       ` : '<div class="acc-card"><p style="color:var(--text-muted)">No saved designs yet. Open the Custom T-Shirts Editor, make a design, and click Save Design. Your designs stay here for next time.</p></div>'}
     `;
+    c.querySelectorAll('[data-preview-design]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const design = myDesigns.find(x => x.id === Number(btn.dataset.previewDesign));
+        if (design) openDesignPreview(design);
+      });
+    });
     c.querySelectorAll('[data-del-design]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.delDesign);
