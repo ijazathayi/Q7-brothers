@@ -1211,6 +1211,7 @@ async function startViewer() {
       designNameInput.value = design.name || '';
       const metaSides = (design.metadata && design.metadata.sides) || {};
       let loadedCount = 0;
+      let failedCount = 0;
       for (const sideKey of SIDES) {
         const list = Array.isArray(metaSides[sideKey]) ? metaSides[sideKey] : [];
         for (const s of list) {
@@ -1225,7 +1226,7 @@ async function startViewer() {
             layer.cy = Number.isFinite(Number(s.cy)) ? Number(s.cy) : 0.5;
             designs[sideKey].layers.push(layer);
             loadedCount += 1;
-          } catch { /* skip an image that no longer exists */ }
+          } catch { failedCount += 1; /* skip an image that no longer exists */ }
         }
         if (designs[sideKey].layers.length) {
           designs[sideKey].selectedId = designs[sideKey].layers[designs[sideKey].layers.length - 1].id;
@@ -1234,7 +1235,9 @@ async function startViewer() {
       if (!designs.front.layers.length && designs.back.layers.length) activeSide = 'back';
       saveStatus.textContent = loadedCount
         ? 'Loaded your saved design. You can edit it or buy it.'
-        : 'This saved design has no images.';
+        : failedCount
+          ? 'Some images of this saved design could not load. Add them again and save the design.'
+          : 'This saved design has no images.';
     } catch (e) {
       savedDesignId = 0;
       saveStatus.textContent = `Could not load the saved design: ${e && e.message ? e.message : e}`;

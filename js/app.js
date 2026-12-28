@@ -478,7 +478,7 @@ function renderProducts() {
         <div class="product-body">
           <div class="prod-meta-top">
             <span>${esc(p.category_name || 'Q7 Drop')}</span>
-            <span class="prod-rating">★ ${Number(p.rating || 4.8).toFixed(1)} (${p.review_count || 0})</span>
+            <span class="prod-rating">${Number(p.review_count || 0) > 0 ? `★ ${Number(p.rating || 0).toFixed(1)} (${p.review_count})` : 'No reviews yet'}</span>
           </div>
           <h3 class="prod-title" data-open-pdp="${p.id}">${esc(p.name)}</h3>
           <p class="prod-desc">${esc(p.description)}</p>
@@ -639,6 +639,12 @@ async function openProductModal(productId) {
     let qty = 1;
     const gallery = p.gallery && p.gallery.length ? p.gallery : [p.image_url];
     const outOfStock = p.stock_qty <= 0;
+    const reviewAvg = reviews.length
+      ? reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviews.length
+      : 0;
+    const ratingLabel = reviews.length
+      ? `★ ${reviewAvg.toFixed(1)} (${reviews.length} review${reviews.length === 1 ? '' : 's'})`
+      : 'No reviews yet';
 
     // Only a customer with a delivered order can write a review.
     let reviewActionHtml = '';
@@ -705,7 +711,7 @@ async function openProductModal(productId) {
           <div class="prod-price-row" style="margin:8px 0 14px">
             <span class="prod-price" style="font-size:28px">${formatMoney(p.price)}</span>
             ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare" style="font-size:16px">${formatMoney(p.compare_price)}</span>` : ''}
-            <button type="button" class="prod-rating pdp-rating-jump" id="pdpRatingJump" style="margin-left:auto" title="Go to customer reviews">★ ${Number(p.rating || 4.8).toFixed(1)} (${reviews.length} reviews)</button>
+            <button type="button" class="prod-rating pdp-rating-jump" id="pdpRatingJump" style="margin-left:auto" title="Go to customer reviews">${ratingLabel}</button>
           </div>
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">${esc(p.description)}</p>
 
