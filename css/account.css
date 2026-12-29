@@ -46,15 +46,6 @@
   margin-bottom: 20px;
 }
 
-.auth-perks {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--text);
-}
-
 .auth-card {
   border-color: var(--border-gold);
   box-shadow: var(--shadow);
@@ -534,6 +525,12 @@
   flex-wrap: wrap;
 }
 
+.order-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
 /* Loading skeleton */
 .acc-loading {
   display: flex;
@@ -615,7 +612,6 @@
   .order-item-row { align-items: flex-start; }
   .auth-showcase { padding: 6px 0; text-align: center; }
   .auth-logo { margin: 0 auto 14px; width: 76px; height: 76px; }
-  .auth-perks { text-align: left; font-size: 13px; }
   .acc-content .order-item-row { flex-wrap: wrap; }
   .acc-content .order-item-row > div { min-width: 0; overflow-wrap: anywhere; }
   .design-preview-dialog { padding: 16px; }

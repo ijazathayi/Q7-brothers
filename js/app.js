@@ -4,6 +4,7 @@ import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
 import { enhanceSelects } from './dropdown.js';
+import { openOrderReceipt, formatOrderDate, paymentLabel } from './receipt.js';
 import {
   state,
   formatMoney,
@@ -1013,7 +1014,7 @@ function openCheckoutModal() {
     const payMethod = body.querySelector('input[name="pay"]:checked')?.value || 'COD';
 
     try {
-      const { order } = await api.placeOrder({
+      const { order, email_sent } = await api.placeOrder({
         customer_name: $('coName').value.trim(),
         email: $('coEmail').value.trim(),
         phone: $('coPhone').value.trim(),
@@ -1040,32 +1041,49 @@ function openCheckoutModal() {
       renderCartBadge();
       await loadProducts();
 
+      const emailSent = Boolean(email_sent);
+      const payLabel = paymentLabel(order.payment_method);
+      const orderItems = Array.isArray(order.items) ? order.items : [];
+      const hasDiscount = Number(order.discount) > 0;
+      const hasTax = Number(order.tax) > 0;
+
       body.innerHTML = `
-        <div style="text-align:center;padding:20px 6px">
-          <div style="width:68px;height:68px;border-radius:50%;background:rgba(34,197,94,.16);border:2px solid var(--success);display:grid;place-items:center;margin:0 auto 18px;font-size:32px;color:#4ade80">✓</div>
+        <div class="order-success">
+          <div class="order-success-icon">✓</div>
           <h2 class="modal-title">Order Confirmed!</h2>
           <p class="modal-subtitle">Thank you, <strong>${esc(order.customer_name)}</strong>. Your Q7 Brothers gear is locked in.</p>
-          <div class="track-result" style="text-align:left;margin-bottom:20px">
-            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
-              <span style="color:var(--text-muted)">Order Number</span>
-              <strong class="gold-text">${esc(order.order_number)}</strong>
+          <p class="order-email-note">${emailSent
+            ? `A confirmation email is on its way to <strong>${esc(order.email)}</strong>.`
+            : `Keep your order number safe. You can find this order in <a href="./account.html" class="gold-text">My Account</a>.`}</p>
+          <div class="order-receipt-card">
+            <div class="receipt-row"><span>Order Number</span><strong class="gold-text">${esc(order.order_number)}</strong></div>
+            <div class="receipt-row"><span>Date</span><strong>${esc(formatOrderDate(order.created_at))}</strong></div>
+            <div class="receipt-row"><span>Payment</span><strong>${esc(payLabel)}</strong></div>
+            <div class="receipt-row"><span>Status</span><strong class="receipt-status">${esc(order.status)}</strong></div>
+            <div class="receipt-items">
+              ${orderItems.map(i => `
+                <div class="receipt-item">
+                  <span class="receipt-item-name">${esc(i.product_name)}<small>Size ${esc(i.size)} • ${esc(i.color)} • Qty ${Number(i.qty) || 1}</small></span>
+                  <strong>${formatMoney(i.line_total)}</strong>
+                </div>`).join('')}
             </div>
-            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
-              <span style="color:var(--text-muted)">Payment</span>
-              <strong>${esc(order.payment_method)}</strong>
-            </div>
-            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
-              <span style="color:var(--text-muted)">Status</span>
-              <strong style="text-transform:uppercase">${esc(order.status)}</strong>
-            </div>
-            <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:8px;margin-top:8px">
-              <span>Total Paid / Due</span>
-              <strong>${formatMoney(order.total)}</strong>
+            <div class="receipt-total-row"><span>Subtotal</span><span>${formatMoney(order.subtotal)}</span></div>
+            ${hasDiscount ? `<div class="receipt-total-row"><span>Discount</span><span class="gold-text">-${formatMoney(order.discount)}</span></div>` : ''}
+            <div class="receipt-total-row"><span>Shipping</span><span>${Number(order.shipping) > 0 ? formatMoney(order.shipping) : 'Free'}</span></div>
+            ${hasTax ? `<div class="receipt-total-row"><span>Tax</span><span>${formatMoney(order.tax)}</span></div>` : ''}
+            <div class="receipt-total-row grand"><span>Total</span><span>${formatMoney(order.total)}</span></div>
+            <div class="receipt-address">
+              <strong>Deliver to</strong>
+              <span>${esc(order.customer_name)}, ${esc(order.address)}, ${esc(order.city)}, ${esc(order.state)}${order.postal_code ? ` - ${esc(order.postal_code)}` : ''} • Phone: ${esc(order.phone)}</span>
             </div>
           </div>
-          <button class="btn-gold btn-block" id="doneOrderBtn">Continue Shopping</button>
+          <div class="order-success-actions">
+            <button type="button" class="btn-outline btn-block" id="receiptOrderBtn">View / Download Receipt</button>
+            <button type="button" class="btn-gold btn-block" id="doneOrderBtn">Continue Shopping</button>
+          </div>
         </div>
       `;
+      $('receiptOrderBtn').addEventListener('click', () => openOrderReceipt(order));
       $('doneOrderBtn').addEventListener('click', () => closeModal('checkoutModal'));
       toast(`Order ${order.order_number} placed successfully!`, 'success');
     } catch (err) {

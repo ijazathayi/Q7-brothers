@@ -4,6 +4,7 @@ import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
 import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
+import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
 const ACCOUNT_CACHE_KEY = 'q7_account_cache_v1';
@@ -290,9 +291,18 @@ function renderTab(tab) {
             <span style="color:var(--text-muted)">Ship to: ${esc(o.city)}, ${esc(o.state)}</span>
             <strong>Total: ${formatMoney(o.total)}</strong>
           </div>
+          <div class="order-card-actions">
+            <button type="button" class="btn-outline btn-sm" data-receipt-order="${esc(o.order_number)}">View Receipt</button>
+          </div>
         </article>
       `).join('') : '<div class="acc-card"><p style="color:var(--text-muted)">You have not placed any orders yet.</p></div>'}
     `;
+    c.querySelectorAll('[data-receipt-order]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const o = myOrders.find(x => x.order_number === btn.dataset.receiptOrder);
+        if (o) openOrderReceipt(o);
+      });
+    });
     c.querySelectorAll('[data-review-product]').forEach(btn => {
       btn.addEventListener('click', () => openReviewModal(Number(btn.dataset.reviewProduct)));
     });
