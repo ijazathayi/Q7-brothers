@@ -669,7 +669,30 @@ async function openProductModal(productId) {
   if (cached) {
     renderProductModal(body, productId, cached);
   } else {
-    body.innerHTML = '<p style="padding:30px;text-align:center;color:var(--text-muted)">Loading product details...</p>';
+    body.innerHTML = `
+      <div class="pdp-skeleton" aria-hidden="true">
+        <div class="pdp-grid">
+          <div class="pdp-skeleton-media">
+            <div class="skeleton pdp-skeleton-img"></div>
+            <div class="pdp-skeleton-thumbs">
+              <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+            </div>
+          </div>
+          <div class="pdp-skeleton-info">
+            <span class="skeleton sk-line sk-w-30"></span>
+            <span class="skeleton sk-title-lg sk-w-90"></span>
+            <span class="skeleton sk-line sk-price sk-w-40"></span>
+            <span class="skeleton sk-line"></span>
+            <span class="skeleton sk-line sk-w-90"></span>
+            <span class="skeleton sk-line sk-w-70"></span>
+            <div class="pdp-skeleton-actions">
+              <span class="skeleton sk-btn sk-btn-sm"></span>
+              <span class="skeleton sk-btn sk-btn-sm"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="sr-only" role="status">Loading product details...</p>`;
   }
 
   try {
@@ -1441,6 +1464,42 @@ function wireEvents() {
 
 // ==================== INITIALIZATION + REAL-TIME DB SYNC ====================
 
+// Show an error with a retry button when the first load fails and no saved copy exists.
+function showCatalogError(err) {
+  const msg = (err && err.message) ? err.message : 'Unknown error';
+  const stillSkeleton = (id) => {
+    const el = $(id);
+    return Boolean(el && el.querySelector('[data-skeleton]'));
+  };
+  if (stillSkeleton('heroSlides')) {
+    $('heroSlides').innerHTML = '';
+    $('heroDots').innerHTML = '';
+    document.querySelector('.hero-section')?.classList.add('hidden');
+  }
+  if (stillSkeleton('uspGrid')) {
+    $('uspGrid').innerHTML = '';
+    document.querySelector('.usp-section')?.classList.add('hidden');
+  }
+  if (stillSkeleton('categoriesGrid')) {
+    $('categoriesGrid').innerHTML = '';
+    $('categories')?.classList.add('hidden');
+  }
+  if (stillSkeleton('categoryPills')) $('categoryPills').innerHTML = '';
+  if (stillSkeleton('productGrid')) {
+    $('catalogCountText').textContent = 'The Q7 collection did not load.';
+    $('emptyCatalog').classList.add('hidden');
+    $('productGrid').innerHTML = `
+      <div class="catalog-error" role="alert">
+        <h3>We could not load the collection</h3>
+        <p>The server may be waking up. Check your internet connection and try again.</p>
+        <p class="catalog-error-detail">${esc(msg)}</p>
+        <button type="button" class="btn-gold" id="catalogRetryBtn">Try Again</button>
+      </div>`;
+    $('catalogRetryBtn').addEventListener('click', () => window.location.reload());
+  }
+  toast(`Backend connection issue: ${msg}`, 'error');
+}
+
 async function init() {
   initImageLoaders();
   wireEvents();
@@ -1458,7 +1517,7 @@ async function init() {
     await Promise.all([loadStorefront(), loadProducts(), loadCurrentUser()]);
   } catch (err) {
     // Keep the cached shop on screen when the server is slow or asleep.
-    if (!hadCache) toast(`Backend connection issue: ${err.message}`, 'error');
+    if (!hadCache) showCatalogError(err);
   }
 
   // Subscribe to backend SSE stream so DB changes reflect in real time on the storefront

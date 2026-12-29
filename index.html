@@ -92,7 +92,27 @@
   <main id="top">
     <!-- Dynamic Hero Banner Carousel (driven by DB banners table) -->
     <section class="hero-section">
-      <div id="heroSlides" class="hero-slides"></div>
+      <div id="heroSlides" class="hero-slides" aria-busy="true">
+        <div class="hero-slide active hero-skeleton" data-skeleton aria-hidden="true">
+          <div class="container hero-grid">
+            <div class="hero-copy">
+              <span class="skeleton sk-badge"></span>
+              <span class="skeleton sk-title-lg"></span>
+              <span class="skeleton sk-title-lg sk-w-70"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-60"></span>
+              <div class="hero-cta-group">
+                <span class="skeleton sk-btn"></span>
+                <span class="skeleton sk-btn"></span>
+              </div>
+            </div>
+            <div class="hero-visual">
+              <div class="skeleton hero-skeleton-media"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="sr-only" role="status">Loading the Q7 storefront...</p>
       <div class="hero-controls">
         <div id="heroDots" class="hero-dots"></div>
       </div>
@@ -101,7 +121,24 @@
     <!-- Trust / USP Strip (driven by DB storefront_settings) -->
     <section class="usp-section">
       <div class="container">
-        <div id="uspGrid" class="usp-grid"></div>
+        <div id="uspGrid" class="usp-grid">
+          <div class="usp-card" data-skeleton aria-hidden="true">
+            <span class="skeleton sk-icon"></span>
+            <div class="sk-stack"><span class="skeleton sk-line sk-w-70"></span><span class="skeleton sk-line sk-w-90"></span></div>
+          </div>
+          <div class="usp-card" data-skeleton aria-hidden="true">
+            <span class="skeleton sk-icon"></span>
+            <div class="sk-stack"><span class="skeleton sk-line sk-w-70"></span><span class="skeleton sk-line sk-w-90"></span></div>
+          </div>
+          <div class="usp-card" data-skeleton aria-hidden="true">
+            <span class="skeleton sk-icon"></span>
+            <div class="sk-stack"><span class="skeleton sk-line sk-w-70"></span><span class="skeleton sk-line sk-w-90"></span></div>
+          </div>
+          <div class="usp-card" data-skeleton aria-hidden="true">
+            <span class="skeleton sk-icon"></span>
+            <div class="sk-stack"><span class="skeleton sk-line sk-w-70"></span><span class="skeleton sk-line sk-w-90"></span></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -122,7 +159,12 @@
           </div>
           <a href="#catalog" class="link-gold" id="viewAllCats">View All Products →</a>
         </div>
-        <div id="categoriesGrid" class="categories-grid"></div>
+        <div id="categoriesGrid" class="categories-grid">
+          <div class="skeleton cat-skeleton" data-skeleton aria-hidden="true"></div>
+          <div class="skeleton cat-skeleton" data-skeleton aria-hidden="true"></div>
+          <div class="skeleton cat-skeleton" data-skeleton aria-hidden="true"></div>
+          <div class="skeleton cat-skeleton" data-skeleton aria-hidden="true"></div>
+        </div>
       </div>
     </section>
 
@@ -133,7 +175,7 @@
           <div>
             <span class="eyebrow">REAL-TIME INVENTORY</span>
             <h2 class="section-title">The Q7 Collection</h2>
-            <p class="section-subtitle" id="catalogCountText">Loading the Q7 collection...</p>
+            <p class="section-subtitle" id="catalogCountText" aria-live="polite">Loading the Q7 collection...</p>
           </div>
           <div class="catalog-toolbar">
             <select id="sortSelect" class="control-select" aria-label="Sort products">
@@ -157,10 +199,82 @@
         </div>
 
         <!-- Category Filter Pills -->
-        <div id="categoryPills" class="category-pills"></div>
+        <div id="categoryPills" class="category-pills">
+          <span class="skeleton sk-pill" data-skeleton aria-hidden="true"></span>
+          <span class="skeleton sk-pill" data-skeleton aria-hidden="true"></span>
+          <span class="skeleton sk-pill" data-skeleton aria-hidden="true"></span>
+          <span class="skeleton sk-pill" data-skeleton aria-hidden="true"></span>
+        </div>
 
         <!-- Product Grid -->
-        <div id="productGrid" class="product-grid"></div>
+        <div id="productGrid" class="product-grid" aria-busy="true">
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+          <article class="product-card skeleton-card" data-skeleton aria-hidden="true">
+            <div class="skeleton sk-media"></div>
+            <div class="product-body">
+              <div class="prod-meta-top"><span class="skeleton sk-line sk-w-40"></span><span class="skeleton sk-line sk-w-30"></span></div>
+              <span class="skeleton sk-line sk-title sk-w-85"></span>
+              <span class="skeleton sk-line sk-w-90"></span>
+              <span class="skeleton sk-line sk-w-70"></span>
+              <div class="prod-price-row"><span class="skeleton sk-price"></span></div>
+              <div class="prod-footer"><span class="skeleton sk-btn sk-btn-sm"></span></div>
+            </div>
+          </article>
+        </div>
         <div id="emptyCatalog" class="empty-state hidden">
           <h3>No products match your filter</h3>
           <p>Try clearing your search or selecting another category.</p>

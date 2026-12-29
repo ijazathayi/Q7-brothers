@@ -36,8 +36,43 @@
 
   <main class="container account-page">
     <!-- Loading State -->
-    <div id="accountLoading" class="acc-card" style="text-align:center;padding:60px 20px">
-      <p style="color:var(--text-muted)">Loading your Q7 Brothers account...</p>
+    <div id="accountLoading" class="acc-loading" aria-busy="true">
+      <p class="sr-only" role="status">Loading your Q7 Brothers account...</p>
+      <div class="acc-hero acc-sk-hero" data-skeleton aria-hidden="true">
+        <div class="acc-hero-left">
+          <span class="skeleton acc-sk-avatar"></span>
+          <div class="acc-sk-stack">
+            <span class="skeleton sk-line acc-sk-pill"></span>
+            <span class="skeleton sk-line acc-sk-name"></span>
+            <span class="skeleton sk-line sk-w-60"></span>
+          </div>
+        </div>
+        <div class="acc-hero-right">
+          <div class="acc-hero-stats">
+            <span class="skeleton acc-sk-stat"></span>
+            <span class="skeleton acc-sk-stat"></span>
+            <span class="skeleton acc-sk-stat"></span>
+          </div>
+        </div>
+      </div>
+      <div class="acc-tabbar acc-sk-tabs" data-skeleton aria-hidden="true">
+        <span class="skeleton sk-pill"></span>
+        <span class="skeleton sk-pill"></span>
+        <span class="skeleton sk-pill"></span>
+        <span class="skeleton sk-pill"></span>
+        <span class="skeleton sk-pill"></span>
+        <span class="skeleton sk-pill"></span>
+      </div>
+      <div class="acc-card acc-sk-card" data-skeleton aria-hidden="true">
+        <span class="skeleton sk-line acc-sk-heading"></span>
+        <div class="acc-sk-grid">
+          <span class="skeleton acc-sk-tile"></span>
+          <span class="skeleton acc-sk-tile"></span>
+          <span class="skeleton acc-sk-tile"></span>
+        </div>
+        <span class="skeleton sk-line sk-w-90"></span>
+        <span class="skeleton sk-line sk-w-70"></span>
+      </div>
     </div>
 
     <!-- Guest Auth Screen -->
