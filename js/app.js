@@ -70,6 +70,9 @@ function openModal(id) {
 
 function closeModal(id) {
   $(id)?.classList.add('hidden');
+  if (id === 'productModal' && /^#product-\d+$/.test(location.hash)) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* keep the hash */ }
+  }
   const anyOpen = document.querySelector('.modal:not(.hidden)') || !$('cartDrawer').classList.contains('hidden');
   if (!anyOpen) document.body.style.overflow = '';
 }
@@ -143,7 +146,24 @@ function applyProducts(data) {
   syncCartWithProducts(state.products);
   applyFilters();
   renderAboutShowcase();
+  renderTopRated();
+  updateRatingStat();
   renderCartBadge();
+}
+
+function updateRatingStat() {
+  const rated = state.products.filter(p => Number(p.review_count) > 0);
+  const el = $('statRating');
+  const label = $('statRatingLabel');
+  if (!el) return;
+  if (rated.length === 0) {
+    el.textContent = 'New';
+    if (label) label.textContent = 'Customer Rating';
+    return;
+  }
+  const avg = rated.reduce((s, p) => s + Number(p.rating || 0), 0) / rated.length;
+  el.textContent = `★ ${avg.toFixed(1)}`;
+  if (label) label.textContent = `${rated.reduce((s, p) => s + Number(p.review_count || 0), 0)} Reviews`;
 }
 
 async function loadProducts() {
@@ -190,7 +210,8 @@ async function loadCurrentUser() {
 
 function applySettings() {
   const s = state.settings;
-  document.title = `${s.brand_name || 'Q7 Brothers'} — ${s.tagline || 'Premium T-Shirts & Jerseys'}`;
+  const brandName = s.brand_name || 'Q7 Brothers';
+  document.title = `${brandName} — Premium T-Shirts & Exclusive Jerseys`;
 
   $('headerBrandName').textContent = s.brand_name || 'Q7 Brothers';
   $('headerBrandSub').textContent = s.sub_tagline || 'T-SHIRTS • JERSEYS';
@@ -280,11 +301,17 @@ function renderHero() {
       <div class="container hero-grid">
         <div class="hero-copy">
           ${b.badge ? `<span class="hero-badge">✦ ${esc(b.badge)}</span>` : ''}
-          <h1 class="hero-title">${esc(b.title)}</h1>
+          <${i === 0 ? 'h1' : 'h2'} class="hero-title">${esc(b.title)}</${i === 0 ? 'h1' : 'h2'}>
           <p class="hero-subtitle">${esc(b.subtitle)}</p>
           <div class="hero-cta-group">
             <button class="btn-gold hero-cta-btn" data-link="${esc(b.cta_link || '#catalog')}">${esc(b.cta_text || 'Shop Now')}</button>
             <a href="#categories" class="btn-outline">Explore Collections</a>
+          </div>
+          <div class="hero-trust">
+            <span>✓ Cash on Delivery</span>
+            <span>✓ Free shipping over ₹${Number(state.settings.free_shipping_threshold || 1499).toLocaleString('en-IN')}</span>
+            <span>✓ Dispatch in 24 hours</span>
+            <span>✓ Easy returns via support</span>
           </div>
         </div>
         <div class="hero-visual">
@@ -480,6 +507,7 @@ function updateProductSchema(list) {
     itemListElement: list.slice(0, 30).map((p, i) => {
       let image = mediaUrl(p.image_url);
       try { image = /^https?:\/\//.test(image) ? image : new URL(image, location.href).href; } catch { /* keep as is */ }
+      const productUrl = `${location.origin}/#product-${p.id}`;
       const item = {
         '@type': 'Product',
         name: p.name,
@@ -487,12 +515,15 @@ function updateProductSchema(list) {
         description: p.description || undefined,
         category: p.category_name || undefined,
         image,
+        url: productUrl,
+        brand: { '@type': 'Brand', name: state.settings.brand_name || 'Q7 Brothers' },
         offers: {
           '@type': 'Offer',
           price: Number(p.price),
           priceCurrency: state.settings.currency_code || 'INR',
           availability: p.stock_qty > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-          url: `${location.origin}/#catalog`
+          itemCondition: 'https://schema.org/NewCondition',
+          url: productUrl
         }
       };
       if (Number(p.review_count) > 0) {
@@ -506,6 +537,13 @@ function updateProductSchema(list) {
     })
   };
   el.textContent = JSON.stringify(data);
+}
+
+function isNewProduct(p) {
+  if (!p || !p.created_at) return false;
+  const t = new Date(p.created_at).getTime();
+  if (!Number.isFinite(t)) return false;
+  return Date.now() - t < 14 * 24 * 60 * 60 * 1000;
 }
 
 function renderProducts() {
@@ -537,6 +575,7 @@ function renderProducts() {
           <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
           <div class="badge-stack">
             ${p.badge ? `<span class="prod-badge ${p.badge === 'SALE' ? 'sale' : ''}">${esc(p.badge)}</span>` : ''}
+            ${isNewProduct(p) && String(p.badge || '').toUpperCase() !== 'NEW' ? '<span class="prod-badge new">NEW</span>' : ''}
             ${outOfStock ? '<span class="prod-badge out">OUT OF STOCK</span>' : ''}
             ${lowStock ? `<span class="prod-badge low">ONLY ${p.stock_qty} LEFT</span>` : ''}
           </div>
@@ -600,6 +639,130 @@ function renderProducts() {
       renderWishlistBadge();
       renderProducts();
       toast(nowWished ? 'Saved to wishlist' : 'Removed from wishlist');
+    });
+  });
+}
+
+function renderTopRated() {
+  const grid = $('topRatedGrid');
+  const empty = $('topRatedEmpty');
+  if (!grid) return;
+  const rated = [...state.products]
+    .filter(p => Number(p.review_count) > 0 && Number(p.rating) > 0)
+    .sort((a, b) => (Number(b.rating) - Number(a.rating)) || (Number(b.review_count) - Number(a.review_count)))
+    .slice(0, 6);
+  if (rated.length === 0) {
+    grid.innerHTML = '';
+    empty?.classList.remove('hidden');
+    return;
+  }
+  empty?.classList.add('hidden');
+  // Reuse product card markup by temporarily rendering into a wrapper then moving.
+  const tmp = document.createElement('div');
+  const savedFiltered = state.filteredProducts;
+  state.filteredProducts = rated;
+  // Build cards manually to avoid clobbering main grid
+  grid.innerHTML = rated.map(p => {
+    const outOfStock = p.stock_qty <= 0;
+    const lowStock = !outOfStock && p.stock_qty <= p.low_stock_threshold;
+    const discountPct = p.compare_price && p.compare_price > p.price
+      ? Math.round(((p.compare_price - p.price) / p.compare_price) * 100)
+      : 0;
+    const wished = state.wishlist.includes(p.id);
+    return `
+      <article class="product-card" data-product-id="${p.id}">
+        <div class="product-media" data-open-pdp="${p.id}">
+          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
+          <div class="badge-stack">
+            ${p.badge ? `<span class="prod-badge ${p.badge === 'SALE' ? 'sale' : ''}">${esc(p.badge)}</span>` : ''}
+            ${isNewProduct(p) && String(p.badge || '').toUpperCase() !== 'NEW' ? '<span class="prod-badge new">NEW</span>' : ''}
+            ${outOfStock ? '<span class="prod-badge out">OUT OF STOCK</span>' : ''}
+            ${lowStock ? `<span class="prod-badge low">ONLY ${p.stock_qty} LEFT</span>` : ''}
+          </div>
+          <button class="wish-float ${wished ? 'active' : ''}" data-wish="${p.id}" title="Save to wishlist" aria-label="Toggle wishlist">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="${wished ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
+        </div>
+        <div class="product-body">
+          <div class="prod-meta-top">
+            <span>${esc(p.category_name || 'Q7 Drop')}</span>
+            <span class="prod-rating">★ ${Number(p.rating || 0).toFixed(1)} (${p.review_count})</span>
+          </div>
+          <h3 class="prod-title" data-open-pdp="${p.id}">${esc(p.name)}</h3>
+          <p class="prod-desc">${esc(p.description)}</p>
+          <div class="prod-price-row">
+            <span class="prod-price">${formatMoney(p.price)}</span>
+            ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare">${formatMoney(p.compare_price)}</span>` : ''}
+            ${discountPct > 0 ? `<span class="prod-discount">${discountPct}% OFF</span>` : ''}
+          </div>
+          <div class="prod-footer">
+            <button class="btn-gold btn-sm" data-quick-add="${p.id}" ${outOfStock ? 'disabled' : ''}>
+              ${outOfStock ? 'Sold Out' : 'Add to Bag'}
+            </button>
+            <button class="btn-outline btn-sm" data-open-pdp="${p.id}">View</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('[data-open-pdp]').forEach(el => {
+    el.addEventListener('click', () => openProductModal(Number(el.dataset.openPdp)));
+  });
+  grid.querySelectorAll('[data-quick-add]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = state.products.find(x => x.id === Number(btn.dataset.quickAdd));
+      if (!p || p.stock_qty <= 0) return;
+      addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
+      renderCartBadge();
+      toast(`Added "${p.name}" to your bag`, 'success');
+      openCart();
+    });
+  });
+  grid.querySelectorAll('[data-wish]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.wish);
+      if (!isSignedIn()) {
+        promptSignIn('Sign in to your account to save items to your wishlist.', () => {
+          const nowWished = toggleWishlist(id);
+          renderWishlistBadge();
+          renderTopRated();
+          toast(nowWished ? 'Saved to wishlist' : 'Removed from wishlist', 'success');
+        });
+        return;
+      }
+      const nowWished = toggleWishlist(id);
+      renderWishlistBadge();
+      renderTopRated();
+      toast(nowWished ? 'Saved to wishlist' : 'Removed from wishlist');
+    });
+  });
+  state.filteredProducts = savedFiltered;
+}
+
+function renderPdpRelated(p) {
+  const grid = $('pdpRelatedGrid');
+  const block = $('pdpRelatedBlock');
+  if (!grid || !block) return;
+  const sameCat = state.products
+    .filter(x => x.id !== p.id && (x.category_slug || '') === (p.category_slug || ''));
+  const others = state.products.filter(x => x.id !== p.id && (x.category_slug || '') !== (p.category_slug || ''));
+  const related = sameCat.concat(others).slice(0, 4);
+  if (related.length === 0) { block.classList.add('hidden'); return; }
+  const items = related;
+  grid.innerHTML = items.map(x => `
+    <button type="button" class="pdp-related-card" data-pdp-related="${x.id}">
+      <img src="${esc(mediaUrl(x.image_url))}" alt="${esc(x.name)}" loading="lazy" />
+      <span class="pdp-related-name">${esc(x.name)}</span>
+      <span class="pdp-related-price">${formatMoney(x.price)}</span>
+    </button>
+  `).join('');
+  grid.querySelectorAll('[data-pdp-related]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.pdpRelated);
+      closeModal('productModal');
+      setTimeout(() => openProductModal(id), 120);
     });
   });
 }
@@ -723,6 +886,7 @@ async function openProductModal(productId) {
   const body = $('productModalBody');
   openModal('productModal');
   body.dataset.pdpId = String(productId);
+  try { history.replaceState(null, '', `#product-${productId}`); } catch { /* keep the page URL */ }
 
   // Show saved details at once, then fetch fresh details in the background.
   const cached = readPdpCache()[productId];
@@ -851,6 +1015,12 @@ function renderProductModal(body, productId, data) {
             <div class="spec-box"><strong>Availability</strong>${outOfStock ? 'Out of Stock' : `${p.stock_qty} units in stock`}</div>
             <div class="spec-box"><strong>Dispatch</strong>Within 24 hours</div>
           </div>
+          <div class="pdp-trust">
+            <span>✓ Cash on Delivery</span>
+            <span>✓ UPI &amp; Card</span>
+            <span>✓ Free shipping over ₹${Number(state.settings.free_shipping_threshold || 1499).toLocaleString('en-IN')}</span>
+            <span>✓ Verified buyer reviews</span>
+          </div>
 
           <div style="margin:14px 0">
             <div style="display:flex;justify-content:space-between;align-items:center">
@@ -909,9 +1079,14 @@ function renderProductModal(body, productId, data) {
                 ${reviewActionHtml}
       </div>
       </div>
+      <div class="pdp-related" id="pdpRelatedBlock">
+        <h3 class="pdp-related-title">You may also like</h3>
+        <div class="pdp-related-grid" id="pdpRelatedGrid"></div>
+      </div>
     `;
 
     initStarRating(body.querySelector('#reviewForm .star-rating'));
+    renderPdpRelated(p);
 
     const reviewsPanel = $('pdpReviewsPanel');
     const reviewsToggle = $('pdpReviewsToggle');
@@ -1401,6 +1576,8 @@ function wireEvents() {
   $('navTrackBtn').addEventListener('click', openTrack);
   $('mobileTrackBtn').addEventListener('click', openTrack);
   $('footerTrackBtn').addEventListener('click', openTrack);
+  $('howToTrackBtn')?.addEventListener('click', openTrack);
+  initScrollReveal();
 
   $('mobileMenuBtn').addEventListener('click', () => {
     $('mobileNav').classList.toggle('hidden');
@@ -1431,11 +1608,21 @@ function wireEvents() {
   });
 
   let searchTimer = null;
+  function syncSearchUrl() {
+    try {
+      const url = new URL(location.href);
+      const q = state.search.trim();
+      if (q) url.searchParams.set('q', q);
+      else url.searchParams.delete('q');
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch { /* keep the page URL */ }
+  }
   function queueApplyFilters() {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchTimer = null;
       applyFilters();
+      syncSearchUrl();
     }, 200);
   }
 
@@ -1480,6 +1667,7 @@ function wireEvents() {
     $('sizeFilter').value = 'ALL';
     renderCategoryPills();
     applyFilters();
+    syncSearchUrl();
   });
 
   $('couponForm').addEventListener('submit', async (e) => {
@@ -1577,11 +1765,40 @@ function showCatalogError(err) {
   toast(`Backend connection issue: ${msg}`, 'error');
 }
 
+function initScrollReveal() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('.reveal-on-scroll').forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+  if (!('IntersectionObserver' in window)) {
+    document.querySelectorAll('.reveal-on-scroll').forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('is-visible');
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.reveal-on-scroll').forEach(el => io.observe(el));
+}
+
 async function init() {
   initImageLoaders();
   wireEvents();
   renderCartBadge();
   renderWishlistBadge();
+
+  // Read the search word from the URL (for example /?q=oversized).
+  const initialQuery = new URLSearchParams(location.search).get('q');
+  if (initialQuery) {
+    state.search = initialQuery;
+    $('headerSearch').value = initialQuery;
+    const ms = $('mobileSearch');
+    if (ms) ms.value = initialQuery;
+  }
 
   // Show cached data immediately so repeat page loads feel fast.
   const cachedStore = readCache(STOREFRONT_CACHE_KEY);
@@ -1595,6 +1812,12 @@ async function init() {
   } catch (err) {
     // Keep the cached shop on screen when the server is slow or asleep.
     if (!hadCache) showCatalogError(err);
+  }
+
+  // Open a product from a shared link, for example /#product-12.
+  const productHash = /^#product-(\d+)$/.exec(location.hash);
+  if (productHash && state.products.some(p => p.id === Number(productHash[1]))) {
+    openProductModal(Number(productHash[1]));
   }
 
   // Subscribe to backend SSE stream so DB changes reflect in real time on the storefront

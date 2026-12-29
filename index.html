@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Q7 Brothers — Premium T-Shirts & Exclusive Jerseys</title>
   <meta name="description" content="Q7 Brothers makes premium heavyweight T-shirts, oversized drops and exclusive jerseys. Shop the Q7 collection for bold designs, comfortable fits and fast dispatch across India." />
+  <meta name="author" content="Q7 Brothers" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="theme-color" content="#09090b" />
   <link rel="canonical" href="https://q7-brothers.vercel.app/" />
+  <link rel="preconnect" href="https://q7-brothers-server.onrender.com" />
 
   <!-- Social sharing (Open Graph + Twitter) -->
   <meta property="og:type" content="website" />
@@ -17,10 +19,12 @@
   <meta property="og:description" content="Premium heavyweight T-shirts, oversized drops and exclusive jerseys built to wear your attitude." />
   <meta property="og:url" content="https://q7-brothers.vercel.app/" />
   <meta property="og:image" content="https://q7-brothers-server.onrender.com/uploads/prod-obsidian-tee.jpg" />
+  <meta property="og:image:alt" content="Q7 Brothers premium T-shirt" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Q7 Brothers — Premium T-Shirts & Exclusive Jerseys" />
   <meta name="twitter:description" content="Premium heavyweight T-shirts, oversized drops and exclusive jerseys built to wear your attitude." />
   <meta name="twitter:image" content="https://q7-brothers-server.onrender.com/uploads/prod-obsidian-tee.jpg" />
+  <meta name="twitter:image:alt" content="Q7 Brothers premium T-shirt" />
 
   <!-- Store details for Google -->
   <script type="application/ld+json">
@@ -44,7 +48,82 @@
     },
     "telephone": "+91-9087289590",
     "email": "mohamedaathif292@gmail.com",
-    "areaServed": "IN"
+    "areaServed": "IN",
+    "priceRange": "₹₹",
+    "sameAs": [
+      "https://instagram.com/q7_brothers"
+    ],
+    "contactPoint": {
+      "@type": "ContactPoint",
+      "contactType": "customer service",
+      "telephone": "+91-9087289590",
+      "email": "mohamedaathif292@gmail.com",
+      "areaServed": "IN"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://q7-brothers.vercel.app/#website",
+    "name": "Q7 Brothers",
+    "alternateName": "Q7 Brothers Apparel",
+    "url": "https://q7-brothers.vercel.app/",
+    "inLanguage": "en-IN",
+    "publisher": { "@id": "https://q7-brothers.vercel.app/#store" },
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://q7-brothers.vercel.app/?q={search_term_string}"
+      },
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "@id": "https://q7-brothers.vercel.app/#faq",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Where does Q7 Brothers ship?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Q7 Brothers ships across India from Tambaram, Tamil Nadu. Your bag shows the exact shipping charge and any free-shipping offer before you pay." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I track my order?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Open Track Your Order and enter your order number and the email you used at checkout. You will see the live status: New, Confirmed, Packed, Shipped or Delivered." }
+      },
+      {
+        "@type": "Question",
+        "name": "Which sizes are available?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Q7 Brothers offers sizes XS, S, M, L, XL and XXL on most styles. Open a product to see the sizes in stock for that item." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I choose the right size?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Use the Size Guide button at the top of the collection. It lists chest, length and shoulder measurements in inches. For an oversized fit, choose your true size." }
+      },
+      {
+        "@type": "Question",
+        "name": "What fabric are Q7 Brothers T-shirts made from?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Q7 Brothers T-shirts use premium heavyweight cotton for a comfortable, structured feel. Each product shows its own fabric, fit and care details." }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I return or exchange an item?",
+        "acceptedAnswer": { "@type": "Answer", "text": "For a return, exchange or damaged item, contact Q7 Brothers by email or phone with your order number. The team will check the request and reply with the next steps." }
+      },
+      {
+        "@type": "Question",
+        "name": "How can I contact Q7 Brothers?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Email mohamedaathif292@gmail.com or call +91 9087289590. Q7 Brothers is based in Tambaram, Tamil Nadu, India." }
+      }
+    ]
   }
   </script>
   <link rel="icon" type="image/png" href="./assets/q7-logo.png" />
@@ -226,6 +305,7 @@
           <div>
             <span class="eyebrow">REAL-TIME INVENTORY</span>
             <h2 class="section-title">The Q7 Collection</h2>
+            <p class="section-subtitle catalog-intro">Shop premium heavyweight T-shirts, oversized drops and exclusive jerseys from Q7 Brothers. Every Q7 piece is made for comfort, bold style and everyday wear across India.</p>
             <p class="section-subtitle" id="catalogCountText" aria-live="polite">Loading the Q7 collection...</p>
           </div>
           <div class="catalog-toolbar">
@@ -334,6 +414,25 @@
       </div>
     </section>
 
+    <!-- Top Rated Picks (driven by product ratings) -->
+    <section id="topRated" class="section-block top-rated-section reveal-on-scroll">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">CUSTOMER FAVOURITES</span>
+            <h2 class="section-title">Top Rated Picks</h2>
+            <p class="section-subtitle">The pieces Q7 customers rate highest. New to Q7? Start here.</p>
+          </div>
+          <a href="#catalog" class="link-gold">View Full Collection →</a>
+        </div>
+        <div id="topRatedGrid" class="product-grid top-rated-grid"></div>
+        <div id="topRatedEmpty" class="empty-state hidden">
+          <h3>No rated products yet</h3>
+          <p>Be the first to review a Q7 piece and help others choose.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Brand Story / About Section (driven by DB storefront_settings) -->
     <section id="about" class="section-block about-section">
       <div class="container about-grid">
@@ -347,6 +446,12 @@
           <span class="eyebrow">THE Q7 BROTHERHOOD</span>
           <h2 class="section-title" id="aboutHeading">Built for Brothers Who Lead</h2>
           <p class="about-copy" id="aboutText">Q7 Brothers blends luxury heavyweight cotton, precision embroidery, and street-born jersey design into pieces that command presence.</p>
+          <ul class="about-points">
+            <li><span class="about-point-icon">✓</span><span><strong>240 GSM heavyweight cotton</strong> — thick, soft and made to hold its shape.</span></li>
+            <li><span class="about-point-icon">✓</span><span><strong>Made in India, dispatched in 24 hours</strong> from Tambaram, Tamil Nadu.</span></li>
+            <li><span class="about-point-icon">✓</span><span><strong>Cash on Delivery, UPI and Card</strong> accepted at checkout.</span></li>
+            <li><span class="about-point-icon">✓</span><span><strong>Real reviews from verified buyers</strong> on every product.</span></li>
+          </ul>
           <div id="ownerCard" class="owner-card hidden">
             <img id="ownerImage" class="owner-photo" alt="Q7 Brothers owner" />
             <div class="owner-info">
@@ -362,8 +467,8 @@
               <span class="stat-label">GSM Cotton</span>
             </div>
             <div class="stat-box">
-              <span class="stat-num">4.9★</span>
-              <span class="stat-label">Customer Rating</span>
+              <span class="stat-num" id="statRating">New</span>
+              <span class="stat-label" id="statRatingLabel">Customer Rating</span>
             </div>
             <div class="stat-box">
               <span class="stat-num">24h</span>
@@ -374,6 +479,83 @@
             <a href="#catalog" class="btn-gold">Explore Collection</a>
             <a href="https://instagram.com/q7_brothers" target="_blank" rel="noopener" class="btn-outline" id="aboutInstaLink">Follow @q7_brothers</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section id="faq" class="section-block faq-section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">HELP &amp; ANSWERS</span>
+            <h2 class="section-title">Shipping, Sizes &amp; Returns</h2>
+            <p class="section-subtitle">Clear answers before you order from Q7 Brothers.</p>
+          </div>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Where does Q7 Brothers ship?</summary>
+            <p>Q7 Brothers ships across India from Tambaram, Tamil Nadu. Your bag shows the exact shipping charge and any free-shipping offer before you pay.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I track my order?</summary>
+            <p>Open Track Your Order and enter your order number and the email you used at checkout. You will see the live status: New, Confirmed, Packed, Shipped or Delivered.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Which sizes are available?</summary>
+            <p>Q7 Brothers offers sizes XS, S, M, L, XL and XXL on most styles. Open a product to see the sizes in stock for that item.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I choose the right size?</summary>
+            <p>Use the Size Guide button at the top of the collection. It lists chest, length and shoulder measurements in inches. For an oversized fit, choose your true size.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What fabric are Q7 Brothers T-shirts made from?</summary>
+            <p>Q7 Brothers T-shirts use premium heavyweight cotton for a comfortable, structured feel. Each product shows its own fabric, fit and care details.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I return or exchange an item?</summary>
+            <p>For a return, exchange or damaged item, contact Q7 Brothers by email or phone with your order number. The team will check the request and reply with the next steps.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How can I contact Q7 Brothers?</summary>
+            <p>Email mohamedaathif292@gmail.com or call +91 9087289590. Q7 Brothers is based in Tambaram, Tamil Nadu, India.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- How to Order (for new customers) -->
+    <section id="howToOrder" class="section-block how-to-order reveal-on-scroll">
+      <div class="container">
+        <div class="section-head" style="justify-content:center;text-align:center">
+          <div>
+            <span class="eyebrow">NEW HERE?</span>
+            <h2 class="section-title">How to Order from Q7 Brothers</h2>
+            <p class="section-subtitle">Three simple steps from browse to your doorstep.</p>
+          </div>
+        </div>
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h3>Pick Your Style</h3>
+            <p>Browse T-shirts and jerseys. Filter by size, sort by price, and open any piece for full details and reviews.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h3>Add to Bag &amp; Checkout</h3>
+            <p>Choose size and colour, add to your bag, and check out with Cash on Delivery, UPI or Card.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h3>Track Your Order</h3>
+            <p>Get your order number and track live status: New, Confirmed, Packed, Shipped, Delivered.</p>
+          </div>
+        </div>
+        <div class="how-to-cta">
+          <a href="#catalog" class="btn-gold">Start Shopping</a>
+          <button type="button" class="btn-outline" id="howToTrackBtn">Track an Order</button>
         </div>
       </div>
     </section>
@@ -425,7 +607,8 @@
           <li><a href="#track" id="footerTrackBtn">Track Your Order</a></li>
           <li><a href="#size-guide" id="footerSizeGuideBtn">Size Guide</a></li>
           <li><a href="#about">About Q7 Brothers</a></li>
-          <li><a href="#top">Shipping & Returns</a></li>
+          <li><a href="#faq">Shipping &amp; Returns</a></li>
+          <li><a href="#faq">FAQs</a></li>
         </ul>
       </div>
 
