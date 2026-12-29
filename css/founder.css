@@ -115,6 +115,20 @@
 .founder-fact strong {
   font-size: 14px;
   color: var(--gold-bright);
+  overflow-wrap: anywhere;
+}
+
+.founder-fact strong a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.founder-fact strong a:hover {
+  text-decoration: underline;
+}
+
+.founder-fact-wide {
+  grid-column: 1 / -1;
 }
 
 .founder-actions {

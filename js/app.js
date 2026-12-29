@@ -196,9 +196,9 @@ function applySettings() {
   $('headerBrandSub').textContent = s.sub_tagline || 'T-SHIRTS • JERSEYS';
   $('footerBrandName').textContent = s.brand_name || 'Q7 Brothers';
   $('footerTagline').textContent = s.tagline || 'Wear Your Attitude';
-  $('footerEmail').textContent = s.contact_email || 'orders@q7brothers.com';
-  $('footerPhone').textContent = s.contact_phone || '';
-  $('footerAddress').textContent = s.contact_address || '';
+  $('footerEmail').textContent = s.contact_email || 'mohamedaathif292@gmail.com';
+  $('footerPhone').textContent = s.contact_phone || '+91 9087289590';
+  $('footerAddress').textContent = s.contact_address || 'Tambaram, Tamil Nadu, India';
   $('footerCopy').textContent = s.footer_text || '© 2026 Q7 Brothers Apparel.';
   $('aboutHeading').textContent = s.about_heading || 'Built for Brothers Who Lead';
   $('aboutText').textContent = s.about_text || '';
