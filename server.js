@@ -34,9 +34,16 @@ const MIME = {
   '.glb': 'model/gltf-binary'
 };
 
+// Same clean URLs as the vercel.json rewrites.
+const CLEAN_URLS = {
+  '/founder': '/founder.html',
+  '/account': '/account.html',
+  '/custom-tshirts': '/custom-tshirts.html'
+};
+
 http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
-  let filePath = path.join(__dirname, urlPath === '/' ? 'index.html' : urlPath);
+  let filePath = path.join(__dirname, urlPath === '/' ? 'index.html' : (CLEAN_URLS[urlPath] || urlPath));
 
   if (!filePath.startsWith(__dirname)) {
     res.writeHead(403);

@@ -1,6 +1,8 @@
 {
-  "cleanUrls": true,
   "rewrites": [
+    { "source": "/founder", "destination": "/founder.html" },
+    { "source": "/account", "destination": "/account.html" },
+    { "source": "/custom-tshirts", "destination": "/custom-tshirts.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
