@@ -97,6 +97,15 @@ const USP_ICONS = {
 
 // ==================== DATA LOADING (STRICTLY FROM BACKEND DB) ====================
 
+// Keep the social share image in sync with the first live banner.
+function updateShareImage(imageUrl) {
+  try {
+    const raw = mediaUrl(imageUrl);
+    const abs = /^https?:\/\//.test(raw) ? raw : new URL(raw, location.href).href;
+    document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]').forEach(m => m.setAttribute('content', abs));
+  } catch { /* keep the default share image */ }
+}
+
 function applyStorefront(data) {
   state.settings = data.settings || {};
   state.categories = data.categories || [];
@@ -108,6 +117,7 @@ function applyStorefront(data) {
   renderPromotions();
   renderCategories();
   renderCategoryPills();
+  if (state.banners[0] && state.banners[0].image_url) updateShareImage(state.banners[0].image_url);
 }
 
 async function loadStorefront() {
@@ -450,12 +460,61 @@ function applyFilters() {
   renderProducts();
 }
 
+// Product list structured data for Google (JSON-LD). Google reads this after the page renders.
+function updateProductSchema(list) {
+  let el = document.getElementById('q7ProductSchema');
+  if (!el) {
+    el = document.createElement('script');
+    el.type = 'application/ld+json';
+    el.id = 'q7ProductSchema';
+    document.head.appendChild(el);
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    el.textContent = '';
+    return;
+  }
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'The Q7 Collection',
+    itemListElement: list.slice(0, 30).map((p, i) => {
+      let image = mediaUrl(p.image_url);
+      try { image = /^https?:\/\//.test(image) ? image : new URL(image, location.href).href; } catch { /* keep as is */ }
+      const item = {
+        '@type': 'Product',
+        name: p.name,
+        sku: p.sku || String(p.id),
+        description: p.description || undefined,
+        category: p.category_name || undefined,
+        image,
+        offers: {
+          '@type': 'Offer',
+          price: Number(p.price),
+          priceCurrency: state.settings.currency_code || 'INR',
+          availability: p.stock_qty > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          url: `${location.origin}/#catalog`
+        }
+      };
+      if (Number(p.review_count) > 0) {
+        item.aggregateRating = {
+          '@type': 'AggregateRating',
+          ratingValue: Number(p.rating || 0),
+          reviewCount: Number(p.review_count)
+        };
+      }
+      return { '@type': 'ListItem', position: i + 1, item };
+    })
+  };
+  el.textContent = JSON.stringify(data);
+}
+
 function renderProducts() {
   const grid = $('productGrid');
   const empty = $('emptyCatalog');
   const list = state.filteredProducts;
 
   $('catalogCountText').textContent = `Showing ${list.length} of ${state.products.length} live products`;
+  updateProductSchema(list);
 
   if (list.length === 0) {
     grid.innerHTML = '';
