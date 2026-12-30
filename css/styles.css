@@ -3470,4 +3470,6 @@ img.img-error {
 .upi-amount { font-family: var(--font-display); font-size: 34px; font-weight: 700; color: var(--gold-bright); margin: 4px 0 10px; }
 .upi-note { font-size: 12.5px; color: var(--text-muted); margin: 8px 0; line-height: 1.5; }
 .upi-pay .btn-block { display: block; text-align: center; text-decoration: none; }
+.upi-apps { display: grid; gap: 10px; margin: 10px 0 4px; }
+.upi-return-note { padding: 10px 12px; border-radius: 10px; background: rgba(212, 175, 55, 0.12); border: 1px solid rgba(212, 175, 55, 0.35); color: var(--gold-bright); }
 @media (max-width: 420px) { .upi-qr img { width: 190px; height: 190px; } }

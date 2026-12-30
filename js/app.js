@@ -1183,19 +1183,68 @@ function paymentStatusText(order) {
   return 'Payment pending';
 }
 
+// True on phones and tablets, where the customer pays in a UPI app on the same device.
+function isMobileUpi() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+}
+
+// Build app links from the server UPI link. The amount and order number stay the same.
+function upiAppLinks(link) {
+  const m = String(link || '').match(/^upi:\/\/pay\?(.+)$/i);
+  if (!m) return null;
+  const q = m[1];
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return {
+    gpay: `${ios ? 'gpay' : 'tez'}://upi/pay?${q}`,
+    phonepe: `phonepe://pay?${q}`,
+    paytm: `paytmmp://pay?${q}`,
+    any: link
+  };
+}
+
+// Show a return hint after the customer comes back from the UPI app.
+function wireUpiAppReturn(root) {
+  if (!root || root.dataset.upiReturnWired === '1') return;
+  root.dataset.upiReturnWired = '1';
+  root.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('[data-upi-app]');
+    if (!a) return;
+    const block = a.closest('.upi-pay');
+    if (block) block.dataset.upiLaunched = '1';
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    root.querySelectorAll('.upi-pay[data-upi-launched="1"]').forEach(block => {
+      block.dataset.upiLaunched = '';
+      const note = block.querySelector('.upi-return-note');
+      if (note) note.hidden = false;
+    });
+  });
+}
+
 function upiPaymentBlockHtml(order) {
   const submitted = String(order.payment_status) === 'submitted';
+  const apps = isMobileUpi() && order.upi_link ? upiAppLinks(order.upi_link) : null;
   return `
     <div class="upi-pay">
       <h2 class="modal-title">${order.upi_link ? 'Complete Your UPI Payment' : 'Payment Pending'}</h2>
       <p class="modal-subtitle">Order <strong class="gold-text">${esc(order.order_number)}</strong> • Payment pending</p>
-      ${order.upi_qr ? `<div class="upi-qr"><img src="${order.upi_qr}" alt="UPI QR code for order ${esc(order.order_number)}" /></div>` : ''}
       <div class="upi-amount">${formatMoney(order.total)}</div>
-      ${order.upi_link
-        ? `<p class="upi-note">Scan this QR with any UPI app, or tap the button on your phone. The amount is fixed for this order.</p>
-           <a class="btn-gold btn-block" href="${esc(order.upi_link)}" rel="noopener">Pay by UPI App</a>
-           ${order.upi_id ? `<p class="upi-note">QR not working? Open your UPI app, choose Pay to UPI ID, and enter <strong style="user-select:all">${esc(order.upi_id)}</strong> with the amount ${formatMoney(order.total)}.</p>` : ''}`
-        : `<p class="upi-note">UPI payment details are not available right now. Please contact support.${order.upi_id ? ` You can pay to UPI ID <strong style="user-select:all">${esc(order.upi_id)}</strong> with the amount ${formatMoney(order.total)}.` : ''}</p>`}
+      ${apps
+        ? `<p class="upi-note">Tap your UPI app below. The amount and order number fill in by themselves.</p>
+           <div class="upi-apps">
+             <a class="btn-gold btn-block" href="${esc(apps.gpay)}" data-upi-app="gpay" rel="noopener">Pay with Google Pay</a>
+             <a class="btn-outline btn-block" href="${esc(apps.phonepe)}" data-upi-app="phonepe" rel="noopener">Pay with PhonePe</a>
+             <a class="btn-outline btn-block" href="${esc(apps.paytm)}" data-upi-app="paytm" rel="noopener">Pay with Paytm</a>
+             <a class="btn-outline btn-block" href="${esc(apps.any)}" data-upi-app="any" rel="noopener">Other UPI App</a>
+           </div>`
+        : order.upi_link
+          ? `${order.upi_qr ? `<div class="upi-qr"><img src="${order.upi_qr}" alt="UPI QR code for order ${esc(order.order_number)}" /></div>` : ''}
+             <p class="upi-note">Scan this QR with any UPI app on your phone. The amount is fixed for this order.</p>`
+          : `<p class="upi-note">UPI payment details are not available right now. Please contact support.</p>`}
+      ${order.upi_id ? `<p class="upi-note">${apps ? 'Button not working?' : 'QR not working?'} Open your UPI app, choose Pay to UPI ID, and enter <strong style="user-select:all">${esc(order.upi_id)}</strong> with the amount ${formatMoney(order.total)}.</p>` : ''}
+      <p class="upi-note upi-return-note" hidden>Welcome back. If your payment is done, enter the UTR below and tap Submit. We check it in our bank statement.</p>
       <form id="upiUtrForm" class="stack-form" style="margin-top:16px">
         <div class="form-group">
           <label for="upiUtr">UTR / Reference Number (optional)</label>
@@ -1256,6 +1305,7 @@ function openUpiPaymentModal(order) {
     </div>
   `;
   wireUpiUtrForm(order);
+  wireUpiAppReturn(body);
   $('receiptOrderBtn')?.addEventListener('click', () => openOrderReceipt(order));
   $('doneOrderBtn')?.addEventListener('click', () => closeModal('checkoutModal'));
   openModal('checkoutModal');
@@ -1416,7 +1466,10 @@ function openCheckoutModal() {
           </div>
         </div>
       `;
-      if (pendingUpi) wireUpiUtrForm(order);
+      if (pendingUpi) {
+        wireUpiUtrForm(order);
+        wireUpiAppReturn(body);
+      }
       $('receiptOrderBtn').addEventListener('click', () => openOrderReceipt(order));
       $('doneOrderBtn').addEventListener('click', () => closeModal('checkoutModal'));
       toast(pendingUpi ? `Order ${order.order_number} placed. Complete the UPI payment to confirm it.` : `Order ${order.order_number} placed successfully!`, 'success');

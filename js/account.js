@@ -73,17 +73,66 @@ function paymentStatusText(o) {
   if (ps === 'submitted') return 'UTR submitted — checking';
   return 'Payment pending';
 }
+// True on phones and tablets, where the customer pays in a UPI app on the same device.
+function isMobileUpi() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+}
+
+// Build app links from the server UPI link. The amount and order number stay the same.
+function upiAppLinks(link) {
+  const m = String(link || '').match(/^upi:\/\/pay\?(.+)$/i);
+  if (!m) return null;
+  const q = m[1];
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return {
+    gpay: `${ios ? 'gpay' : 'tez'}://upi/pay?${q}`,
+    phonepe: `phonepe://pay?${q}`,
+    paytm: `paytmmp://pay?${q}`,
+    any: link
+  };
+}
+
+// Show a return hint after the customer comes back from the UPI app.
+function wireUpiAppReturn(root) {
+  if (!root || root.dataset.upiReturnWired === '1') return;
+  root.dataset.upiReturnWired = '1';
+  root.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('[data-upi-app]');
+    if (!a) return;
+    const block = a.closest('.upi-pay');
+    if (block) block.dataset.upiLaunched = '1';
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    root.querySelectorAll('.upi-pay[data-upi-launched="1"]').forEach(block => {
+      block.dataset.upiLaunched = '';
+      const note = block.querySelector('.upi-return-note');
+      if (note) note.hidden = false;
+    });
+  });
+}
+
 function upiPayBlockHtml(o) {
   if (!isPendingUpiOrder(o) || !o.upi_link) return '';
   const submitted = String(o.payment_status) === 'submitted';
+  const apps = isMobileUpi() ? upiAppLinks(o.upi_link) : null;
   return `
     <div class="upi-pay" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
       <div style="font-weight:700;color:var(--gold-bright);margin-bottom:6px">Complete your UPI payment</div>
-      ${o.upi_qr ? `<div class="upi-qr"><img src="${o.upi_qr}" alt="UPI QR code for order ${esc(o.order_number)}" /></div>` : ''}
       <div class="upi-amount">${formatMoney(o.total)}</div>
-      <p class="upi-note">Scan the QR with any UPI app, or tap the button on your phone. The amount is fixed for this order.</p>
-      <a class="btn-gold btn-block" href="${esc(o.upi_link)}" rel="noopener">Pay by UPI App</a>
-      ${o.upi_id ? `<p class="upi-note">QR not working? Open your UPI app, choose Pay to UPI ID, and enter <strong style="user-select:all">${esc(o.upi_id)}</strong> with the amount ${formatMoney(o.total)}.</p>` : ''}
+      ${apps
+        ? `<p class="upi-note">Tap your UPI app below. The amount and order number fill in by themselves.</p>
+           <div class="upi-apps">
+             <a class="btn-gold btn-block" href="${esc(apps.gpay)}" data-upi-app="gpay" rel="noopener">Pay with Google Pay</a>
+             <a class="btn-outline btn-block" href="${esc(apps.phonepe)}" data-upi-app="phonepe" rel="noopener">Pay with PhonePe</a>
+             <a class="btn-outline btn-block" href="${esc(apps.paytm)}" data-upi-app="paytm" rel="noopener">Pay with Paytm</a>
+             <a class="btn-outline btn-block" href="${esc(apps.any)}" data-upi-app="any" rel="noopener">Other UPI App</a>
+           </div>`
+        : `${o.upi_qr ? `<div class="upi-qr"><img src="${o.upi_qr}" alt="UPI QR code for order ${esc(o.order_number)}" /></div>` : ''}
+           <p class="upi-note">Scan the QR with any UPI app on your phone. The amount is fixed for this order.</p>`}
+      ${o.upi_id ? `<p class="upi-note">${apps ? 'Button not working?' : 'QR not working?'} Open your UPI app, choose Pay to UPI ID, and enter <strong style="user-select:all">${esc(o.upi_id)}</strong> with the amount ${formatMoney(o.total)}.</p>` : ''}
+      <p class="upi-note upi-return-note" hidden>Welcome back. If your payment is done, enter the UTR below and tap Submit. We check it in our bank statement.</p>
       <form class="stack-form upi-utr-form" data-utr-form="${esc(o.order_number)}" style="margin-top:12px">
         <div class="form-group">
           <label for="upiUtr-${esc(o.order_number)}">UTR / Reference Number (optional)</label>
@@ -343,6 +392,7 @@ function renderTab(tab) {
     c.querySelectorAll('[data-review-product]').forEach(btn => {
       btn.addEventListener('click', () => openReviewModal(Number(btn.dataset.reviewProduct)));
     });
+    wireUpiAppReturn(c);
     c.querySelectorAll('[data-utr-form]').forEach(form => {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
