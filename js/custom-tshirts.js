@@ -1,4 +1,5 @@
-import { api, getAuthToken, getCachedUser } from './api.js?v=5';
+import { api, getAuthToken, getCachedUser } from './api.js?v=6';
+import { syncCartWithAccount, syncWishlistWithAccount } from './store.js?v=6';
 import { mediaUrl } from './config.js';
 import { enhanceSelects } from './dropdown.js';
 
@@ -1132,7 +1133,7 @@ async function startViewer() {
           sizes: [tshirtSize],
           colors: [{ name: 'Custom Design' }]
         };
-        const { addToCart } = await import('./store.js?v=5');
+        const { addToCart } = await import('./store.js?v=6');
         addToCart(product, tshirtSize, 'Custom Design', 1);
         saveStatus.textContent = 'Added to your bag. Redirecting to store...';
         setTimeout(() => { window.location.href = './index.html'; }, 800);
@@ -1330,10 +1331,15 @@ async function init() {
   const cached = getCachedUser();
   if (cached && hasStaffRole(cached)) {
     renderEditor(cached);
+    syncCartWithAccount(cached).catch(() => {});
+    syncWishlistWithAccount(cached).catch(() => {});
     try {
       const { user } = await api.me();
       if (!hasStaffRole(user)) {
         renderLocked('This page is only for admin and developer accounts.');
+      } else {
+        syncCartWithAccount(user).catch(() => {});
+        syncWishlistWithAccount(user).catch(() => {});
       }
     } catch {
       // Keep the editor open when the server is slow. api.me() clears a bad token.
@@ -1349,6 +1355,8 @@ async function init() {
       renderLocked('This page is only for admin and developer accounts.');
       return;
     }
+    syncCartWithAccount(user).catch(() => {});
+    syncWishlistWithAccount(user).catch(() => {});
     await renderEditor(user);
   } catch {
     renderLocked('This page is only for admin and developer accounts. Sign in to open it.');

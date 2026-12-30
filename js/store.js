@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js?v=5';
+import { api, getAuthToken } from './api.js?v=6';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
@@ -6,6 +6,9 @@ const WISHLIST_KEY = 'q7_wishlist_v1';
 const CART_OWNER_KEY = 'q7_cart_owner_v1';
 // '1' means the local bag has changes that are not saved to the account yet.
 const CART_DIRTY_KEY = 'q7_cart_dirty_v1';
+// Same two marks for the wishlist.
+const WISHLIST_OWNER_KEY = 'q7_wishlist_owner_v1';
+const WISHLIST_DIRTY_KEY = 'q7_wishlist_dirty_v1';
 
 function loadJson(key, fallback) {
   try {
@@ -16,24 +19,29 @@ function loadJson(key, fallback) {
   }
 }
 
-function getCartOwner() {
-  try { return localStorage.getItem(CART_OWNER_KEY) || ''; } catch { return ''; }
+function getOwner(key) {
+  try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
-function setCartOwner(id) {
+function setOwner(key, id) {
   try {
-    if (id) localStorage.setItem(CART_OWNER_KEY, String(id));
-    else localStorage.removeItem(CART_OWNER_KEY);
+    if (id) localStorage.setItem(key, String(id));
+    else localStorage.removeItem(key);
   } catch { /* ignore quota */ }
 }
-function isCartDirty() {
-  try { return localStorage.getItem(CART_DIRTY_KEY) === '1'; } catch { return false; }
+function isDirty(key) {
+  try { return localStorage.getItem(key) === '1'; } catch { return false; }
 }
-function setCartDirty(value) {
+function setDirty(key, value) {
   try {
-    if (value) localStorage.setItem(CART_DIRTY_KEY, '1');
-    else localStorage.removeItem(CART_DIRTY_KEY);
+    if (value) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
   } catch { /* ignore quota */ }
 }
+
+function getCartOwner() { return getOwner(CART_OWNER_KEY); }
+function setCartOwner(id) { setOwner(CART_OWNER_KEY, id); }
+function isCartDirty() { return isDirty(CART_DIRTY_KEY); }
+function setCartDirty(value) { setDirty(CART_DIRTY_KEY, value); }
 
 export const state = {
   settings: {},
@@ -48,7 +56,8 @@ export const state = {
   sort: 'featured',
   maxPrice: 5000,
   cart: loadJson(CART_KEY, []),
-  wishlist: loadJson(WISHLIST_KEY, []),
+  wishlist: (Array.isArray(loadJson(WISHLIST_KEY, [])) ? loadJson(WISHLIST_KEY, []) : [])
+    .map(Number).filter(n => Number.isInteger(n) && n > 0),
   coupon: null,
   couponDiscount: 0,
   user: null,
@@ -173,13 +182,110 @@ export async function syncCartWithAccount(user) {
   return true;
 }
 
-// Sign-out: remove the account bag from this device.
-export function detachCartFromAccount() {
+// ==================== WISHLIST SYNC (ACCOUNT-BASED) ====================
+
+function writeWishlist() {
+  try { localStorage.setItem(WISHLIST_KEY, JSON.stringify(state.wishlist)); } catch { /* ignore quota */ }
+}
+
+function emitWishlistChanged() {
+  try { window.dispatchEvent(new Event('q7:wishlist-changed')); } catch { /* not in a browser */ }
+}
+
+function applyWishlist(ids) {
+  state.wishlist = Array.isArray(ids)
+    ? [...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0))]
+    : [];
+  writeWishlist();
+}
+
+let wishlistSyncTimer = null;
+
+function queueWishlistSync() {
+  const owner = getOwner(WISHLIST_OWNER_KEY);
+  if (!owner || !getAuthToken()) return;
+  setDirty(WISHLIST_DIRTY_KEY, true);
+  if (wishlistSyncTimer) clearTimeout(wishlistSyncTimer);
+  wishlistSyncTimer = setTimeout(pushWishlistToServer, 400);
+}
+
+async function pushWishlistToServer() {
+  wishlistSyncTimer = null;
+  const owner = getOwner(WISHLIST_OWNER_KEY);
+  if (!owner || !getAuthToken()) return;
+  const snapshot = JSON.stringify(state.wishlist);
+  try {
+    const res = await api.saveMyWishlist(JSON.parse(snapshot));
+    if (JSON.stringify(state.wishlist) === snapshot) {
+      setDirty(WISHLIST_DIRTY_KEY, false);
+      if (Array.isArray(res.product_ids) && JSON.stringify(res.product_ids) !== snapshot) {
+        applyWishlist(res.product_ids);
+        emitWishlistChanged();
+      }
+    } else {
+      queueWishlistSync();
+    }
+  } catch {
+    // Keep the dirty mark. Try again on the next change or the next page load.
+  }
+}
+
+// Load the wishlist of this account and join it with the wishlist on this device.
+export async function syncWishlistWithAccount(user) {
+  const uid = user && user.id ? String(user.id) : '';
+  if (!uid || !getAuthToken()) return false;
+  const tokenAtStart = getAuthToken();
+  const owner = getOwner(WISHLIST_OWNER_KEY);
+
+  let serverIds;
+  try {
+    const res = await api.getMyWishlist();
+    serverIds = Array.isArray(res.product_ids) ? res.product_ids : [];
+  } catch {
+    return false;
+  }
+  if (getAuthToken() !== tokenAtStart) return false;
+
+  let next;
+  try {
+    if (owner !== uid && !owner && state.wishlist.length > 0) {
+      const merged = [...new Set([...serverIds.map(Number), ...state.wishlist.map(Number)])]
+        .filter(n => Number.isInteger(n) && n > 0);
+      const res = await api.saveMyWishlist(merged);
+      next = Array.isArray(res.product_ids) ? res.product_ids : merged;
+    } else if (owner === uid && isDirty(WISHLIST_DIRTY_KEY)) {
+      const res = await api.saveMyWishlist(state.wishlist);
+      next = Array.isArray(res.product_ids) ? res.product_ids : state.wishlist;
+    } else {
+      next = serverIds;
+    }
+  } catch {
+    if (owner === uid || !owner) {
+      setOwner(WISHLIST_OWNER_KEY, uid);
+      setDirty(WISHLIST_DIRTY_KEY, true);
+    }
+    return false;
+  }
+
+  applyWishlist(next);
+  setOwner(WISHLIST_OWNER_KEY, uid);
+  setDirty(WISHLIST_DIRTY_KEY, false);
+  emitWishlistChanged();
+  return true;
+}
+
+// Sign-out: remove the account bag and wishlist from this device.
+export function detachAccountData() {
   if (cartSyncTimer) { clearTimeout(cartSyncTimer); cartSyncTimer = null; }
+  if (wishlistSyncTimer) { clearTimeout(wishlistSyncTimer); wishlistSyncTimer = null; }
   setCartOwner('');
   setCartDirty(false);
   applyCart([]);
   emitCartChanged();
+  setOwner(WISHLIST_OWNER_KEY, '');
+  setDirty(WISHLIST_DIRTY_KEY, false);
+  applyWishlist([]);
+  emitWishlistChanged();
 }
 
 // Save the bag on this device and send it to the account when signed in.
@@ -189,8 +295,11 @@ export function saveCart() {
   queueCartSync();
 }
 
+// Save the wishlist on this device and send it to the account when signed in.
 export function saveWishlist() {
-  localStorage.setItem(WISHLIST_KEY, JSON.stringify(state.wishlist));
+  writeWishlist();
+  emitWishlistChanged();
+  queueWishlistSync();
 }
 
 export function getCurrency() {
@@ -276,13 +385,14 @@ export function syncCartWithProducts(products) {
 }
 
 export function toggleWishlist(productId) {
-  if (state.wishlist.includes(productId)) {
-    state.wishlist = state.wishlist.filter(id => id !== productId);
+  const id = Number(productId);
+  if (state.wishlist.includes(id)) {
+    state.wishlist = state.wishlist.filter(x => x !== id);
   } else {
-    state.wishlist.push(productId);
+    state.wishlist.push(id);
   }
   saveWishlist();
-  return state.wishlist.includes(productId);
+  return state.wishlist.includes(id);
 }
 
 export function getCartTotals() {

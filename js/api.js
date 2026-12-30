@@ -158,10 +158,25 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify({ items })
   }),
-  updateProfile: (payload) => request('/api/account/profile', {
+  getMyWishlist: () => request('/api/account/wishlist'),
+  saveMyWishlist: (productIds) => request('/api/account/wishlist', {
     method: 'PUT',
+    body: JSON.stringify({ product_ids: productIds })
+  }),
+  getMyAddresses: () => request('/api/account/addresses'),
+  addAddress: (payload) => request('/api/account/addresses', {
+    method: 'POST',
     body: JSON.stringify(payload)
   }),
+  deleteAddress: (id) => request(`/api/account/addresses/${id}`, { method: 'DELETE' }),
+  updateProfile: async (payload) => {
+    const data = await request('/api/account/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (data.user) setCachedUser(data.user);
+    return data;
+  },
   changePassword: (payload) => request('/api/account/password', {
     method: 'POST',
     body: JSON.stringify(payload)

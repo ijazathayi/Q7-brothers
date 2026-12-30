@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=5';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=6';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -14,10 +14,11 @@ import {
   clearCart,
   syncCartWithProducts,
   syncCartWithAccount,
-  detachCartFromAccount,
+  syncWishlistWithAccount,
+  detachAccountData,
   toggleWishlist,
   getCartTotals
-} from './store.js?v=5';
+} from './store.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 
@@ -194,7 +195,10 @@ async function refreshCartFromServer() {
   cartRefreshBusy = true;
   lastCartRefresh = Date.now();
   try {
-    await syncCartWithAccount(state.user);
+    await Promise.all([
+      syncCartWithAccount(state.user),
+      syncWishlistWithAccount(state.user)
+    ]);
   } finally {
     cartRefreshBusy = false;
   }
@@ -204,6 +208,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshCartFromServer();
 });
 window.addEventListener('q7:cart-changed', () => { renderCart(); });
+window.addEventListener('q7:wishlist-changed', () => {
+  renderWishlistBadge();
+  if (state.products.length) {
+    renderProducts();
+    renderTopRated();
+  }
+});
 
 async function loadCurrentUser() {
   if (!getAuthToken()) {
@@ -1527,10 +1538,16 @@ function promptSignIn(message, onSignedIn = null) {
 async function finishSignedIn(user) {
   state.user = user;
   applyStaffNav();
-  // Load the account bag first, then run the action that waited for sign-in.
-  try { await syncCartWithAccount(user); } catch { /* keep the local bag */ }
+  // Load the account bag and wishlist first, then run the action that waited for sign-in.
+  try {
+    await Promise.all([
+      syncCartWithAccount(user),
+      syncWishlistWithAccount(user)
+    ]);
+  } catch { /* keep the local bag */ }
   syncCartWithProducts(state.products);
   renderCart();
+  renderWishlistBadge();
   const next = afterLoginAction;
   afterLoginAction = null;
   closeModal('accountModal');
@@ -1574,7 +1591,7 @@ async function openAccountModal() {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
     state.user = null;
-    detachCartFromAccount();
+    detachAccountData();
     applyStaffNav();
     toast('Signed out');
     closeModal('accountModal');
@@ -2009,11 +2026,17 @@ async function init() {
     if (!hadCache) showCatalogError(err);
   }
 
-  // Bring in the saved bag of the signed-in account (from any device).
+  // Bring in the saved bag and wishlist of the signed-in account (from any device).
   if (state.user) {
-    try { await syncCartWithAccount(state.user); } catch { /* keep the local bag */ }
+    try {
+      await Promise.all([
+        syncCartWithAccount(state.user),
+        syncWishlistWithAccount(state.user)
+      ]);
+    } catch { /* keep the local bag */ }
   }
   renderCart();
+  renderWishlistBadge();
 
   // Open a product from a shared link, for example /#product-12.
   const productHash = /^#product-(\d+)$/.exec(location.hash);

@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=5';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=6';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, detachCartFromAccount } from './store.js?v=5';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=6';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,7 @@ let allProducts = [];
 let reviewableItems = [];
 let reviewedIds = [];
 let myDesigns = [];
+let myAddresses = [];
 let activeTab = 'overview';
 
 // Saved dashboard data, so the account opens at once on the next visit.
@@ -215,17 +216,25 @@ function toast(msg, type = 'info') {
   setTimeout(() => el.remove(), 3200);
 }
 
-function getAddressesKey() {
-  return `q7_addresses_${(currentUser?.email || 'guest').toLowerCase()}`;
-}
-
-function loadAddresses() {
-  try { return JSON.parse(localStorage.getItem(getAddressesKey()) || '[]'); }
-  catch { return []; }
-}
-
-function saveAddresses(list) {
-  localStorage.setItem(getAddressesKey(), JSON.stringify(list));
+// Older versions kept addresses on this device only. Move them into the account once.
+async function migrateLegacyAddresses() {
+  const key = `q7_addresses_${(currentUser?.email || '').toLowerCase()}`;
+  let legacy = [];
+  try { legacy = JSON.parse(localStorage.getItem(key) || '[]'); } catch { legacy = []; }
+  if (!Array.isArray(legacy) || legacy.length === 0) return;
+  for (const a of legacy.slice(0, 20)) {
+    try {
+      const res = await api.addAddress({
+        label: a.label || 'Home',
+        address: a.address || '',
+        city: a.city || '',
+        state: a.state || '',
+        postal: a.postal || ''
+      });
+      if (Array.isArray(res.addresses)) myAddresses = res.addresses;
+    } catch { /* skip an old entry that is not complete */ }
+  }
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
 }
 
 function renderStatusTimeline(status) {
@@ -510,24 +519,25 @@ function renderTab(tab) {
       btn.addEventListener('click', () => {
         toggleWishlist(Number(btn.dataset.wlRm));
         renderTab('wishlist');
+        toast('Removed from wishlist');
       });
     });
     return;
   }
 
   if (tab === 'addresses') {
-    const addrs = loadAddresses();
+    const addrs = myAddresses;
     c.innerHTML = `
       <h2 class="acc-section-title">Saved Addresses</h2>
       <div class="addr-grid">
-        ${addrs.map((a, idx) => `
-          <div class="addr-card ${a.isDefault ? 'default' : ''}">
+        ${addrs.map(a => `
+          <div class="addr-card ${a.is_default ? 'default' : ''}">
             <div style="display:flex;justify-content:space-between;margin-bottom:6px">
               <strong>${esc(a.label || 'Home')}</strong>
-              ${a.isDefault ? '<span class="prod-badge">DEFAULT</span>' : ''}
+              ${a.is_default ? '<span class="prod-badge">DEFAULT</span>' : ''}
             </div>
             <p style="font-size:13.5px;color:var(--text-muted)">${esc(a.address)}<br>${esc(a.city)}, ${esc(a.state)} ${esc(a.postal)}</p>
-            <button class="remove-link" data-rm-addr="${idx}">Remove Address</button>
+            <button class="remove-link" data-rm-addr="${Number(a.id)}">Remove Address</button>
           </div>
         `).join('') || '<p style="color:var(--text-muted);margin-bottom:16px">No saved addresses yet.</p>'}
       </div>
@@ -550,29 +560,37 @@ function renderTab(tab) {
     `;
 
     c.querySelectorAll('[data-rm-addr]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const list = loadAddresses();
-        list.splice(Number(btn.dataset.rmAddr), 1);
-        saveAddresses(list);
-        renderTab('addresses');
-        toast('Address removed');
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await api.deleteAddress(Number(btn.dataset.rmAddr));
+          myAddresses = res.addresses || [];
+          renderTab('addresses');
+          toast('Address removed');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
       });
     });
 
-    $('addrForm').addEventListener('submit', (e) => {
+    $('addrForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const list = loadAddresses();
-      list.push({
-        label: $('addrLabel').value.trim(),
-        address: $('addrStreet').value.trim(),
-        city: $('addrCity').value.trim(),
-        state: $('addrState').value.trim(),
-        postal: $('addrPostal').value.trim(),
-        isDefault: list.length === 0
-      });
-      saveAddresses(list);
-      toast('Address saved!', 'success');
-      renderTab('addresses');
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await api.addAddress({
+          label: $('addrLabel').value.trim(),
+          address: $('addrStreet').value.trim(),
+          city: $('addrCity').value.trim(),
+          state: $('addrState').value.trim(),
+          postal: $('addrPostal').value.trim()
+        });
+        myAddresses = res.addresses || [];
+        toast('Address saved!', 'success');
+        renderTab('addresses');
+      } catch (err) {
+        toast(err.message, 'error');
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
     return;
   }
@@ -759,10 +777,11 @@ function wireEvents() {
   $('accLogoutBtn').addEventListener('click', async () => {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
-    detachCartFromAccount();
+    detachAccountData();
     localStorage.removeItem(ACCOUNT_CACHE_KEY);
     currentUser = null;
     myOrders = [];
+    myAddresses = [];
     toast('Signed out');
     showAuth();
   });
@@ -770,16 +789,24 @@ function wireEvents() {
 
 async function loadUserData() {
   // Load the account and all dashboard data at the same time.
-  const [meRes, sfRes, ordersRes, prodsRes, designsRes] = await Promise.all([
+  const [meRes, addrRes, sfRes, ordersRes, prodsRes, designsRes] = await Promise.all([
     api.me(),
+    api.getMyAddresses().catch(() => ({ addresses: [] })),
     api.getStorefront(),
     api.getMyOrders(),
     api.getProducts(),
     api.getMyDesigns().catch(() => ({ designs: [] }))
   ]);
   currentUser = meRes.user || null;
-  // Keep the saved bag of this account in step with the other devices.
-  if (currentUser) syncCartWithAccount(currentUser).catch(() => {});
+  myAddresses = addrRes.addresses || [];
+  // Keep the account bag, wishlist, and addresses in step with the other devices.
+  if (currentUser) {
+    await Promise.all([
+      syncCartWithAccount(currentUser).catch(() => {}),
+      syncWishlistWithAccount(currentUser).catch(() => {})
+    ]);
+    if (myAddresses.length === 0) await migrateLegacyAddresses();
+  }
   state.settings = sfRes.settings || {};
   myOrders = ordersRes.orders || [];
   reviewableItems = ordersRes.reviewable || [];
@@ -804,7 +831,7 @@ async function init() {
     showDashboard();
     try {
       await loadUserData();
-      if (activeTab === 'profile') renderTab(activeTab);
+      if (activeTab !== 'overview') renderTab(activeTab);
       showDashboard();
     } catch {
       // Keep the saved dashboard on a slow or failed connection.
