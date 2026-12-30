@@ -60,6 +60,41 @@ function esc(str) {
 
 const TEE_IMAGES = { front: './assets/tee-front.png', back: './assets/tee-back.png' };
 
+// UPI payment state helpers (same rules as the storefront checkout).
+function isPendingUpiOrder(o) {
+  return String(o.payment_method || '').toUpperCase() === 'UPI'
+    && String(o.payment_status || 'pending') !== 'paid'
+    && o.status !== 'cancelled';
+}
+function paymentStatusText(o) {
+  if (String(o.payment_method || '').toUpperCase() !== 'UPI') return 'Cash on Delivery';
+  const ps = String(o.payment_status || 'pending');
+  if (ps === 'paid') return 'Paid';
+  if (ps === 'submitted') return 'UTR submitted — checking';
+  return 'Payment pending';
+}
+function upiPayBlockHtml(o) {
+  if (!isPendingUpiOrder(o) || !o.upi_link) return '';
+  const submitted = String(o.payment_status) === 'submitted';
+  return `
+    <div class="upi-pay" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+      <div style="font-weight:700;color:var(--gold-bright);margin-bottom:6px">Complete your UPI payment</div>
+      ${o.upi_qr ? `<div class="upi-qr"><img src="${o.upi_qr}" alt="UPI QR code for order ${esc(o.order_number)}" /></div>` : ''}
+      <div class="upi-amount">${formatMoney(o.total)}</div>
+      <p class="upi-note">Scan the QR with any UPI app, or tap the button on your phone. The amount is fixed for this order.</p>
+      <a class="btn-gold btn-block" href="${esc(o.upi_link)}" rel="noopener">Pay by UPI App</a>
+      <form class="stack-form upi-utr-form" data-utr-form="${esc(o.order_number)}" style="margin-top:12px">
+        <div class="form-group">
+          <label for="upiUtr-${esc(o.order_number)}">UTR / Reference Number (optional)</label>
+          <input type="text" id="upiUtr-${esc(o.order_number)}" value="${esc(o.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" ${submitted ? 'disabled' : ''} />
+        </div>
+        <button type="submit" class="btn-outline btn-block" ${submitted ? 'disabled' : ''}>${submitted ? 'UTR Submitted' : "I've Paid — Submit UTR"}</button>
+      </form>
+      <p class="upi-note">We ship after we check the payment in our bank statement.</p>
+    </div>
+  `;
+}
+
 // Sides of a saved design that have a print image.
 function designSides(design) {
   const sides = [];
@@ -267,7 +302,7 @@ function renderTab(tab) {
               <strong class="gold-text">${esc(o.order_number)}</strong>
               <div style="font-size:12px;color:var(--text-muted)">Placed on ${esc(o.created_at.slice(0, 10))} • ${esc(o.payment_method)}</div>
             </div>
-            <span class="prod-badge">${esc(o.status)}</span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="prod-badge">${esc(o.status)}</span>${String(o.payment_method || '').toUpperCase() === 'UPI' ? `<span class="prod-badge">${esc(paymentStatusText(o))}</span>` : ''}</span>
           </div>
           ${renderStatusTimeline(o.status)}
           <div class="order-items-mini">
@@ -291,6 +326,7 @@ function renderTab(tab) {
             <span style="color:var(--text-muted)">Ship to: ${esc(o.city)}, ${esc(o.state)}</span>
             <strong>Total: ${formatMoney(o.total)}</strong>
           </div>
+          ${upiPayBlockHtml(o)}
           <div class="order-card-actions">
             <button type="button" class="btn-outline btn-sm" data-receipt-order="${esc(o.order_number)}">View Receipt</button>
           </div>
@@ -305,6 +341,28 @@ function renderTab(tab) {
     });
     c.querySelectorAll('[data-review-product]').forEach(btn => {
       btn.addEventListener('click', () => openReviewModal(Number(btn.dataset.reviewProduct)));
+    });
+    c.querySelectorAll('[data-utr-form]').forEach(form => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const orderNumber = form.dataset.utrForm;
+        const input = form.querySelector('input');
+        const btn = form.querySelector('button');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          const res = await api.submitUtr(orderNumber, (input?.value || '').trim());
+          const o = myOrders.find(x => x.order_number === orderNumber);
+          if (o && res.order) Object.assign(o, res.order);
+          writeAccountCache();
+          toast(res.message || 'UTR saved. We will check the payment.', 'success');
+          renderTab('orders');
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "I've Paid — Submit UTR";
+          toast(err.message, 'error');
+        }
+      });
     });
     return;
   }

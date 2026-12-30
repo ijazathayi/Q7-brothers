@@ -122,6 +122,10 @@ export const api = {
     const qs = new URLSearchParams({ order_number: orderNumber, email });
     return request(`/api/orders/track?${qs.toString()}`);
   },
+  submitUtr: (orderNumber, utr) => request('/api/orders/utr', {
+    method: 'POST',
+    body: JSON.stringify({ order_number: orderNumber, utr })
+  }),
   subscribe: (email) => request('/api/subscribers', {
     method: 'POST',
     body: JSON.stringify({ email })

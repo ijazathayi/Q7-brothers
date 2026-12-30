@@ -1167,6 +1167,99 @@ function renderProductModal(body, productId, data) {
 
 // ==================== CHECKOUT MODAL ====================
 
+// ==================== UPI PAYMENT HELPERS ====================
+
+function isPendingUpiOrder(order) {
+  return String(order.payment_method || '').toUpperCase() === 'UPI'
+    && String(order.payment_status || 'pending') !== 'paid'
+    && order.status !== 'cancelled';
+}
+
+function paymentStatusText(order) {
+  if (String(order.payment_method || '').toUpperCase() !== 'UPI') return 'Cash on Delivery';
+  const ps = String(order.payment_status || 'pending');
+  if (ps === 'paid') return 'Paid';
+  if (ps === 'submitted') return 'UTR submitted — checking';
+  return 'Payment pending';
+}
+
+function upiPaymentBlockHtml(order) {
+  const submitted = String(order.payment_status) === 'submitted';
+  return `
+    <div class="upi-pay">
+      <h2 class="modal-title">${order.upi_link ? 'Complete Your UPI Payment' : 'Payment Pending'}</h2>
+      <p class="modal-subtitle">Order <strong class="gold-text">${esc(order.order_number)}</strong> • Payment pending</p>
+      ${order.upi_qr ? `<div class="upi-qr"><img src="${order.upi_qr}" alt="UPI QR code for order ${esc(order.order_number)}" /></div>` : ''}
+      <div class="upi-amount">${formatMoney(order.total)}</div>
+      ${order.upi_link
+        ? `<p class="upi-note">Scan this QR with any UPI app, or tap the button on your phone. The amount is fixed for this order.</p>
+           <a class="btn-gold btn-block" href="${esc(order.upi_link)}" rel="noopener">Pay by UPI App</a>`
+        : '<p class="upi-note">UPI payment details are not available right now. Please contact support.</p>'}
+      <form id="upiUtrForm" class="stack-form" style="margin-top:16px">
+        <div class="form-group">
+          <label for="upiUtr">UTR / Reference Number (optional)</label>
+          <input type="text" id="upiUtr" value="${esc(order.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" ${submitted ? 'disabled' : ''} />
+        </div>
+        <button type="submit" class="btn-outline btn-block" id="upiUtrBtn" ${submitted ? 'disabled' : ''}>${submitted ? 'UTR Submitted' : "I've Paid — Submit UTR"}</button>
+      </form>
+      <p class="upi-note">We ship after we check the payment in our bank statement. Enter the UTR to help us find it faster.</p>
+    </div>
+  `;
+}
+
+function wireUpiUtrForm(order, onUpdated) {
+  const form = $('upiUtrForm');
+  if (!form) return;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('upiUtr');
+    const btn = $('upiUtrBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      const res = await api.submitUtr(order.order_number, (input?.value || '').trim());
+      if (res.order) Object.assign(order, res.order);
+      if (input) input.disabled = true;
+      btn.textContent = 'UTR Submitted';
+      toast(res.message || 'UTR saved. We will check the payment.', 'success');
+      if (onUpdated) onUpdated(order);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = "I've Paid — Submit UTR";
+      toast(err.message, 'error');
+    }
+  });
+}
+
+function openUpiPaymentModal(order) {
+  closeModal('accountModal');
+  const body = $('checkoutModalBody');
+  const items = Array.isArray(order.items) ? order.items : [];
+  body.innerHTML = `
+    <div class="order-success">
+      ${upiPaymentBlockHtml(order)}
+      <div class="order-receipt-card">
+        <div class="receipt-row"><span>Order Number</span><strong class="gold-text">${esc(order.order_number)}</strong></div>
+        <div class="receipt-row"><span>Total</span><strong>${formatMoney(order.total)}</strong></div>
+        <div class="receipt-row"><span>Payment Status</span><strong>${esc(paymentStatusText(order))}</strong></div>
+        ${items.length ? `<div class="receipt-items">${items.map(i => `
+          <div class="receipt-item">
+            <span class="receipt-item-name">${esc(i.product_name)}<small>Size ${esc(i.size)} • ${esc(i.color)} • Qty ${Number(i.qty) || 1}</small></span>
+            <strong>${formatMoney(i.line_total)}</strong>
+          </div>`).join('')}</div>` : ''}
+      </div>
+      <div class="order-success-actions">
+        <button type="button" class="btn-outline btn-block" id="receiptOrderBtn">View / Download Receipt</button>
+        <button type="button" class="btn-gold btn-block" id="doneOrderBtn">Continue Shopping</button>
+      </div>
+    </div>
+  `;
+  wireUpiUtrForm(order);
+  $('receiptOrderBtn')?.addEventListener('click', () => openOrderReceipt(order));
+  $('doneOrderBtn')?.addEventListener('click', () => closeModal('checkoutModal'));
+  openModal('checkoutModal');
+}
+
 function openCheckoutModal() {
   if (state.cart.length === 0) return;
   if (!isSignedIn()) {
@@ -1177,6 +1270,7 @@ function openCheckoutModal() {
   const totals = getCartTotals();
   const body = $('checkoutModalBody');
   const u = state.user;
+  const upiEnabled = state.settings && state.settings.upi_enabled === true;
 
   body.innerHTML = `
     <h2 class="modal-title">Secure Checkout</h2>
@@ -1224,9 +1318,9 @@ function openCheckoutModal() {
         <label>Payment Method</label>
         <div class="radio-group" id="paymentRadios">
           <label class="radio-card selected"><input type="radio" name="pay" value="COD" checked />Cash on Delivery</label>
-          <label class="radio-card"><input type="radio" name="pay" value="UPI" />UPI / QR</label>
-          <label class="radio-card"><input type="radio" name="pay" value="CARD" />Card Payment</label>
+          ${upiEnabled ? '<label class="radio-card"><input type="radio" name="pay" value="UPI" />UPI / QR</label>' : ''}
         </div>
+        ${upiEnabled ? '<p class="form-hint" style="margin-top:6px">UPI orders stay pending until we check the payment in our bank statement.</p>' : ''}
       </div>
       <button type="submit" class="btn-gold btn-block" id="placeOrderSubmit">Place Order • ${formatMoney(totals.total)}</button>
     </form>
@@ -1280,19 +1374,23 @@ function openCheckoutModal() {
       const orderItems = Array.isArray(order.items) ? order.items : [];
       const hasDiscount = Number(order.discount) > 0;
       const hasTax = Number(order.tax) > 0;
+      const pendingUpi = isPendingUpiOrder(order);
 
       body.innerHTML = `
         <div class="order-success">
-          <div class="order-success-icon">✓</div>
-          <h2 class="modal-title">Order Confirmed!</h2>
-          <p class="modal-subtitle">Thank you, <strong>${esc(order.customer_name)}</strong>. Your Q7 Brothers gear is locked in.</p>
-          <p class="order-email-note">${emailSent
-            ? `A confirmation email is on its way to <strong>${esc(order.email)}</strong>.`
-            : `Keep your order number safe. You can find this order in <a href="./account.html" class="gold-text">My Account</a>.`}</p>
+          ${pendingUpi ? upiPaymentBlockHtml(order) : `
+            <div class="order-success-icon">✓</div>
+            <h2 class="modal-title">Order Confirmed!</h2>
+            <p class="modal-subtitle">Thank you, <strong>${esc(order.customer_name)}</strong>. Your Q7 Brothers gear is locked in.</p>
+            <p class="order-email-note">${emailSent
+              ? `A confirmation email is on its way to <strong>${esc(order.email)}</strong>.`
+              : `Keep your order number safe. You can find this order in <a href="./account.html" class="gold-text">My Account</a>.`}</p>
+          `}
           <div class="order-receipt-card">
             <div class="receipt-row"><span>Order Number</span><strong class="gold-text">${esc(order.order_number)}</strong></div>
             <div class="receipt-row"><span>Date</span><strong>${esc(formatOrderDate(order.created_at))}</strong></div>
             <div class="receipt-row"><span>Payment</span><strong>${esc(payLabel)}</strong></div>
+            ${String(order.payment_method || '').toUpperCase() === 'UPI' ? `<div class="receipt-row"><span>Payment Status</span><strong>${esc(paymentStatusText(order))}</strong></div>` : ''}
             <div class="receipt-row"><span>Status</span><strong class="receipt-status">${esc(order.status)}</strong></div>
             <div class="receipt-items">
               ${orderItems.map(i => `
@@ -1317,9 +1415,10 @@ function openCheckoutModal() {
           </div>
         </div>
       `;
+      if (pendingUpi) wireUpiUtrForm(order);
       $('receiptOrderBtn').addEventListener('click', () => openOrderReceipt(order));
       $('doneOrderBtn').addEventListener('click', () => closeModal('checkoutModal'));
-      toast(`Order ${order.order_number} placed successfully!`, 'success');
+      toast(pendingUpi ? `Order ${order.order_number} placed. Complete the UPI payment to confirm it.` : `Order ${order.order_number} placed successfully!`, 'success');
     } catch (err) {
       toast(err.message, 'error');
       btn.disabled = false;
@@ -1408,21 +1507,36 @@ async function openAccountModal() {
       return;
     }
     wrap.innerHTML = `<h3 style="font-size:14px;text-transform:uppercase;color:var(--gold-bright);margin-bottom:10px">Order History (${orders.length})</h3>` +
-      orders.map(o => `
+      orders.map(o => {
+        const canPay = isPendingUpiOrder(o) && o.upi_link;
+        return `
         <div class="review-card">
-          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
             <strong>${esc(o.order_number)}</strong>
-            <span class="prod-badge">${esc(o.status)}</span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="prod-badge">${esc(o.status)}</span>
+              <span class="prod-badge">${esc(paymentStatusText(o))}</span>
+            </span>
           </div>
           <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:6px">
             ${o.items.map(i => `${i.qty}× ${esc(i.product_name)} (${esc(i.size)})`).join(', ')}
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:13px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px">
             <span style="color:var(--text-muted)">${esc(o.created_at.slice(0, 10))}</span>
-            <strong>${formatMoney(o.total)}</strong>
+            <span style="display:flex;align-items:center;gap:8px">
+              <strong>${formatMoney(o.total)}</strong>
+              ${canPay ? `<button type="button" class="btn-gold btn-sm" data-pay-order="${esc(o.order_number)}">Pay Now</button>` : ''}
+            </span>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
+    wrap.querySelectorAll('[data-pay-order]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const o = orders.find(x => x.order_number === btn.dataset.payOrder);
+        if (o) openUpiPaymentModal(o);
+      });
+    });
   } catch (err) {
     $('accountOrdersWrap').innerHTML = `<p style="color:var(--danger)">${esc(err.message)}</p>`;
   }
