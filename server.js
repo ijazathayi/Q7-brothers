@@ -37,6 +37,7 @@ const MIME = {
 // Same clean URLs as the vercel.json rewrites.
 const CLEAN_URLS = {
   '/founder': '/founder.html',
+  '/returns': '/returns.html',
   '/account': '/account.html',
   '/custom-tshirts': '/custom-tshirts.html'
 };
@@ -51,12 +52,15 @@ http.createServer((req, res) => {
     return;
   }
 
+  // Unknown addresses get the 404 page with a real 404 status, never the home page.
+  let status = 200;
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(__dirname, 'index.html');
+    status = 404;
+    filePath = path.join(__dirname, '404.html');
   }
 
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
+  res.writeHead(status, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Cache-Control': 'no-cache',
     ...SECURITY_HEADERS

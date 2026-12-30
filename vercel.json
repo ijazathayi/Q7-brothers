@@ -3,8 +3,7 @@
     { "source": "/founder", "destination": "/founder.html" },
     { "source": "/returns", "destination": "/returns.html" },
     { "source": "/account", "destination": "/account.html" },
-    { "source": "/custom-tshirts", "destination": "/custom-tshirts.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/custom-tshirts", "destination": "/custom-tshirts.html" }
   ],
   "headers": [
     {

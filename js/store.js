@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js?v=9';
+import { api, getAuthToken } from './api.js?v=10';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
@@ -312,7 +312,7 @@ export function formatMoney(amount) {
 }
 
 export function addToCart(product, size, color, qty = 1) {
-  const key = `${product.id}__${size}__${color}`;
+  const key = product.cart_key || `${product.id}__${size}__${color}`;
   const existing = state.cart.find(item => item.key === key);
   if (existing) {
     const nextQty = Math.min(product.stock_qty || 99, existing.qty + qty);

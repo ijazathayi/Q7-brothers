@@ -1,5 +1,5 @@
-import { api, getAuthToken, getCachedUser } from './api.js?v=9';
-import { syncCartWithAccount, syncWishlistWithAccount } from './store.js?v=9';
+import { api, getAuthToken, getCachedUser } from './api.js?v=10';
+import { syncCartWithAccount, syncWishlistWithAccount } from './store.js?v=10';
 import { mediaUrl } from './config.js';
 import { enhanceSelects } from './dropdown.js';
 
@@ -1125,6 +1125,7 @@ async function startViewer() {
         const name = `${(designNameInput.value || '').trim() || 'Custom T-Shirt'} (${printChoice})`;
         const product = {
           id: 0,
+          cart_key: `custom__${Date.now()}_${Math.random().toString(36).slice(2, 6)}__${tshirtSize}`,
           sku: 'CUSTOM',
           name,
           price: rate,
@@ -1133,7 +1134,7 @@ async function startViewer() {
           sizes: [tshirtSize],
           colors: [{ name: 'Custom Design' }]
         };
-        const { addToCart } = await import('./store.js?v=9');
+        const { addToCart } = await import('./store.js?v=10');
         addToCart(product, tshirtSize, 'Custom Design', 1);
         saveStatus.textContent = 'Added to your bag. Redirecting to store...';
         setTimeout(() => { window.location.href = './index.html'; }, 800);
