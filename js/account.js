@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=6';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=7';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=6';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=7';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);

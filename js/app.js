@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=6';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=7';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -18,11 +18,24 @@ import {
   detachAccountData,
   toggleWishlist,
   getCartTotals
-} from './store.js?v=6';
+} from './store.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 
 let heroTimer = null;
+let savedAddresses = [];
+
+// Phone number for the WhatsApp help button. It comes from the store contact phone.
+function whatsAppUrl(text) {
+  const raw = String(state.settings.contact_phone || '+91 9087289590').replace(/\D/g, '');
+  const phone = raw.length === 10 ? `91${raw}` : raw;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+}
+
+// Free shipping threshold from the store settings.
+function freeShipThreshold() {
+  return Number(state.settings.free_shipping_threshold ?? 1499);
+}
 
 const STOREFRONT_CACHE_KEY = 'q7_storefront_cache_v1';
 const PRODUCTS_CACHE_KEY = 'q7_products_cache_v1';
@@ -197,7 +210,8 @@ async function refreshCartFromServer() {
   try {
     await Promise.all([
       syncCartWithAccount(state.user),
-      syncWishlistWithAccount(state.user)
+      syncWishlistWithAccount(state.user),
+      loadSavedAddresses()
     ]);
   } finally {
     cartRefreshBusy = false;
@@ -215,6 +229,14 @@ window.addEventListener('q7:wishlist-changed', () => {
     renderTopRated();
   }
 });
+
+async function loadSavedAddresses() {
+  if (!getAuthToken()) { savedAddresses = []; return; }
+  try {
+    const res = await api.getMyAddresses();
+    savedAddresses = Array.isArray(res.addresses) ? res.addresses : [];
+  } catch { /* keep the last known list */ }
+}
 
 async function loadCurrentUser() {
   if (!getAuthToken()) {
@@ -262,6 +284,11 @@ function applySettings() {
   const instaUrl = s.instagram_url || 'https://instagram.com/q7_brothers';
   $('footerInsta').textContent = instaHandle;
   $('footerInsta').href = instaUrl;
+
+  // WhatsApp help links use the store contact phone.
+  const waUrl = whatsAppUrl('Hi Q7 Brothers, I need help with my order.');
+  if ($('waFloat')) $('waFloat').href = waUrl;
+  if ($('cartWaBtn')) $('cartWaBtn').href = waUrl;
   $('aboutInstaLink').textContent = `Follow ${instaHandle}`;
   $('aboutInstaLink').href = instaUrl;
 
@@ -629,6 +656,7 @@ function renderProducts() {
             ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare">${formatMoney(p.compare_price)}</span>` : ''}
             ${discountPct > 0 ? `<span class="prod-discount">${discountPct}% OFF</span>` : ''}
           </div>
+          ${Array.isArray(p.sizes) && p.sizes.length ? `<div class="prod-sizes">Sizes: ${p.sizes.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
           <div class="prod-footer">
             <button class="btn-gold btn-sm" data-quick-add="${p.id}" ${outOfStock ? 'disabled' : ''}>
               ${outOfStock ? 'Sold Out' : 'Add to Bag'}
@@ -728,6 +756,7 @@ function renderTopRated() {
             ${p.compare_price && p.compare_price > p.price ? `<span class="prod-compare">${formatMoney(p.compare_price)}</span>` : ''}
             ${discountPct > 0 ? `<span class="prod-discount">${discountPct}% OFF</span>` : ''}
           </div>
+          ${Array.isArray(p.sizes) && p.sizes.length ? `<div class="prod-sizes">Sizes: ${p.sizes.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
           <div class="prod-footer">
             <button class="btn-gold btn-sm" data-quick-add="${p.id}" ${outOfStock ? 'disabled' : ''}>
               ${outOfStock ? 'Sold Out' : 'Add to Bag'}
@@ -889,6 +918,9 @@ function renderCart() {
   $('cartTax').textContent = formatMoney(totals.tax);
   $('cartTaxRow').classList.toggle('hidden', totals.tax <= 0);
   $('cartTotal').textContent = formatMoney(totals.total);
+  if ($('cartShipNote')) {
+    $('cartShipNote').textContent = `Ships in 2–3 working days • Free shipping over ${formatMoney(totals.freeThreshold)}`;
+  }
 }
 
 // ==================== PRODUCT DETAIL MODAL ====================
@@ -1045,13 +1077,13 @@ function renderProductModal(body, productId, data) {
           <div class="pdp-specs">
             <div class="spec-box"><strong>Material</strong>${esc(p.material)}</div>
             <div class="spec-box"><strong>Fit</strong>${esc(p.fit)}</div>
-            <div class="spec-box"><strong>Availability</strong>${outOfStock ? 'Out of Stock' : `${p.stock_qty} units in stock`}</div>
+            <div class="spec-box"><strong>Availability</strong>${outOfStock ? 'Sold out' : (p.stock_qty <= p.low_stock_threshold ? `Only ${p.stock_qty} left in stock` : 'In stock')}</div>
             <div class="spec-box"><strong>Dispatch</strong>Within 24 hours</div>
           </div>
           <div class="pdp-trust">
             <span>✓ Cash on Delivery</span>
-            <span>✓ UPI &amp; Card</span>
-            <span>✓ Free shipping over ₹${Number(state.settings.free_shipping_threshold || 1499).toLocaleString('en-IN')}</span>
+            <span>✓ UPI / QR</span>
+            <span>✓ Free shipping over ${formatMoney(freeShipThreshold())}</span>
             <span>✓ Verified buyer reviews</span>
           </div>
 
@@ -1061,8 +1093,9 @@ function renderProductModal(body, productId, data) {
               <button type="button" id="pdpSizeGuide" style="background:none;border:none;color:var(--gold-bright);font-size:12px;cursor:pointer;font-weight:700">Size Guide</button>
             </div>
             <div class="size-row" id="pdpSizes">
-              ${(p.sizes || ['M']).map((sz, i) => `<button type="button" class="size-chip ${i === 0 ? 'active' : ''}" data-sz="${esc(sz)}">${esc(sz)}</button>`).join('')}
+              ${(p.sizes || ['M']).map((sz, i) => `<button type="button" class="size-chip ${i === 0 ? 'active' : ''}" data-sz="${esc(sz)}" ${outOfStock ? 'disabled' : ''}>${esc(sz)}</button>`).join('')}
             </div>
+            ${outOfStock ? '<p class="form-hint" style="margin-top:6px">This product is sold out right now. Check back soon or pick another style.</p>' : ''}
           </div>
 
           <div style="margin:14px 0">
@@ -1087,6 +1120,8 @@ function renderProductModal(body, productId, data) {
               ${outOfStock ? 'Out of Stock' : `Add to Bag • ${formatMoney(p.price)}`}
             </button>
           </div>
+          <p class="ship-note">Free shipping over ${formatMoney(freeShipThreshold())} • Ships in 2–3 working days</p>
+          <a class="wa-help-link" href="${esc(whatsAppUrl(`Hi Q7 Brothers, I want to know more about "${p.name}" (${formatMoney(p.price)}).`))}" target="_blank" rel="noopener">Ask about this product on WhatsApp</a>
         </div>
       </div>
 
@@ -1344,17 +1379,19 @@ function openUpiPaymentModal(order) {
   openModal('checkoutModal');
 }
 
-function openCheckoutModal() {
+async function openCheckoutModal() {
   if (state.cart.length === 0) return;
   if (!isSignedIn()) {
     promptSignIn('Sign in to your account to place your order.', () => openCheckoutModal());
     return;
   }
   closeCart();
+  await loadSavedAddresses();
   const totals = getCartTotals();
   const body = $('checkoutModalBody');
   const u = state.user;
   const upiEnabled = state.settings && state.settings.upi_enabled === true;
+  const defaultAddr = savedAddresses.find(a => a.is_default) || savedAddresses[0] || null;
 
   body.innerHTML = `
     <h2 class="modal-title">Secure Checkout</h2>
@@ -1374,30 +1411,45 @@ function openCheckoutModal() {
         <label>Email Address (account email) *</label>
         <input type="email" id="coEmail" value="${esc(u?.email || '')}" readonly style="opacity:.7" required />
       </div>
+      ${savedAddresses.length ? `
+        <div class="form-group">
+          <label>Saved Addresses</label>
+          <div class="addr-picker" id="checkoutAddrPicker">
+            ${savedAddresses.map(a => `
+              <button type="button" class="addr-pick ${defaultAddr && a.id === defaultAddr.id ? 'active' : ''}" data-addr-id="${Number(a.id)}">
+                <strong>${esc(a.label || 'Home')}${a.is_default ? ' • Default' : ''}</strong>
+                <span>${esc(a.address)}, ${esc(a.city)}, ${esc(a.state)} - ${esc(a.postal)}</span>
+              </button>
+            `).join('')}
+          </div>
+          <p class="form-hint">Tap a saved address to fill the form. You can edit the fields after.</p>
+        </div>
+      ` : ''}
       <div class="form-group">
         <label>Delivery Address *</label>
-        <textarea id="coAddress" rows="2" placeholder="House / Flat, Street, Landmark" required></textarea>
+        <textarea id="coAddress" rows="2" placeholder="House / Flat, Street, Landmark" required>${esc(defaultAddr?.address || '')}</textarea>
       </div>
       <div class="form-grid-2">
         <div class="form-group">
           <label>City *</label>
-          <input type="text" id="coCity" required />
+          <input type="text" id="coCity" value="${esc(defaultAddr?.city || '')}" required />
         </div>
         <div class="form-group">
           <label>State *</label>
-          <input type="text" id="coState" required />
+          <input type="text" id="coState" value="${esc(defaultAddr?.state || '')}" required />
         </div>
       </div>
       <div class="form-grid-2">
         <div class="form-group">
           <label>Postal / PIN Code *</label>
-          <input type="text" id="coPostal" required />
+          <input type="text" id="coPostal" value="${esc(defaultAddr?.postal || '')}" required />
         </div>
         <div class="form-group">
           <label>Order Notes (Optional)</label>
           <input type="text" id="coNotes" placeholder="Delivery instructions" />
         </div>
       </div>
+      <label class="check-line"><input type="checkbox" id="coSaveAddr" ${defaultAddr ? '' : 'checked'} /> Save this address to my account for next time</label>
       <div class="form-group">
         <label>Payment Method</label>
         <div class="radio-group" id="paymentRadios">
@@ -1415,6 +1467,20 @@ function openCheckoutModal() {
       body.querySelectorAll('.radio-card').forEach(x => x.classList.remove('selected'));
       card.classList.add('selected');
       card.querySelector('input').checked = true;
+    });
+  });
+
+  body.querySelectorAll('[data-addr-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const addr = savedAddresses.find(a => Number(a.id) === Number(btn.dataset.addrId));
+      if (!addr) return;
+      $('coAddress').value = addr.address || '';
+      $('coCity').value = addr.city || '';
+      $('coState').value = addr.state || '';
+      $('coPostal').value = addr.postal || '';
+      $('coSaveAddr').checked = false;
+      body.querySelectorAll('.addr-pick').forEach(x => x.classList.remove('active'));
+      btn.classList.add('active');
     });
   });
 
@@ -1448,6 +1514,27 @@ function openCheckoutModal() {
           image_url: i.image_url
         }))
       });
+
+      // Save the address to the account when the box is ticked and the address is new.
+      const addrValues = {
+        label: 'Home',
+        address: $('coAddress').value.trim(),
+        city: $('coCity').value.trim(),
+        state: $('coState').value.trim(),
+        postal: $('coPostal').value.trim()
+      };
+      if ($('coSaveAddr')?.checked) {
+        const norm = (v) => String(v || '').trim().toLowerCase();
+        const exists = savedAddresses.some(a => norm(a.address) === norm(addrValues.address)
+          && norm(a.city) === norm(addrValues.city)
+          && norm(a.state) === norm(addrValues.state)
+          && norm(a.postal) === norm(addrValues.postal));
+        if (!exists) {
+          api.addAddress(addrValues)
+            .then(res => { if (Array.isArray(res.addresses)) savedAddresses = res.addresses; })
+            .catch(() => {});
+        }
+      }
 
       clearCart();
       renderCartBadge();
@@ -1542,7 +1629,8 @@ async function finishSignedIn(user) {
   try {
     await Promise.all([
       syncCartWithAccount(user),
-      syncWishlistWithAccount(user)
+      syncWishlistWithAccount(user),
+      loadSavedAddresses()
     ]);
   } catch { /* keep the local bag */ }
   syncCartWithProducts(state.products);
@@ -1592,6 +1680,7 @@ async function openAccountModal() {
     setAuthToken('');
     state.user = null;
     detachAccountData();
+    savedAddresses = [];
     applyStaffNav();
     toast('Signed out');
     closeModal('accountModal');
@@ -2031,7 +2120,8 @@ async function init() {
     try {
       await Promise.all([
         syncCartWithAccount(state.user),
-        syncWishlistWithAccount(state.user)
+        syncWishlistWithAccount(state.user),
+        loadSavedAddresses()
       ]);
     } catch { /* keep the local bag */ }
   }
