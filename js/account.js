@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=7';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=8';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=7';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=8';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,7 +59,7 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
-const TEE_IMAGES = { front: './assets/tee-front.png', back: './assets/tee-back.png' };
+const TEE_IMAGES = { front: './assets/tee-front.webp', back: './assets/tee-back.webp' };
 
 // UPI payment state helpers (same rules as the storefront checkout).
 function isPendingUpiOrder(o) {

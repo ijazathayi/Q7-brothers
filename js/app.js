@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=7';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=8';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -18,7 +18,7 @@ import {
   detachAccountData,
   toggleWishlist,
   getCartTotals
-} from './store.js?v=7';
+} from './store.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 
@@ -376,7 +376,7 @@ function renderHero() {
         </div>
         <div class="hero-visual">
           <div class="hero-image-frame">
-            <img src="${esc(mediaUrl(b.image_url))}" alt="${esc(b.title)}" />
+            <img src="${esc(mediaUrl(b.image_url))}" alt="${esc(b.title)}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" />
           </div>
         </div>
       </div>
@@ -472,7 +472,7 @@ function renderPromotions() {
 function renderCategories() {
   $('categoriesGrid').innerHTML = state.categories.map(cat => `
     <article class="cat-card" data-cat-slug="${esc(cat.slug)}">
-      <img src="${esc(mediaUrl(cat.image_url))}" alt="${esc(cat.name)}" loading="lazy" />
+      <img src="${esc(mediaUrl(cat.image_url))}" alt="${esc(cat.name)}" loading="lazy" decoding="async" />
       <div class="cat-overlay">
         <h3>${esc(cat.name)}</h3>
         <span>${Number(cat.product_count || 0)} Items →</span>
@@ -632,7 +632,7 @@ function renderProducts() {
     return `
       <article class="product-card" data-product-id="${p.id}">
         <div class="product-media" data-open-pdp="${p.id}">
-          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
+          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async" />
           <div class="badge-stack">
             ${p.badge ? `<span class="prod-badge ${p.badge === 'SALE' ? 'sale' : ''}">${esc(p.badge)}</span>` : ''}
             ${isNewProduct(p) && String(p.badge || '').toUpperCase() !== 'NEW' ? '<span class="prod-badge new">NEW</span>' : ''}
@@ -733,7 +733,7 @@ function renderTopRated() {
     return `
       <article class="product-card" data-product-id="${p.id}">
         <div class="product-media" data-open-pdp="${p.id}">
-          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
+          <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async" />
           <div class="badge-stack">
             ${p.badge ? `<span class="prod-badge ${p.badge === 'SALE' ? 'sale' : ''}">${esc(p.badge)}</span>` : ''}
             ${isNewProduct(p) && String(p.badge || '').toUpperCase() !== 'NEW' ? '<span class="prod-badge new">NEW</span>' : ''}
@@ -815,7 +815,7 @@ function renderPdpRelated(p) {
   const items = related;
   grid.innerHTML = items.map(x => `
     <button type="button" class="pdp-related-card" data-pdp-related="${x.id}">
-      <img src="${esc(mediaUrl(x.image_url))}" alt="${esc(x.name)}" loading="lazy" />
+      <img src="${esc(mediaUrl(x.image_url))}" alt="${esc(x.name)}" loading="lazy" decoding="async" />
       <span class="pdp-related-name">${esc(x.name)}</span>
       <span class="pdp-related-price">${formatMoney(x.price)}</span>
     </button>
@@ -867,7 +867,7 @@ function renderCart() {
     $('checkoutBtn').disabled = false;
     container.innerHTML = state.cart.map(item => `
       <div class="cart-item">
-        <img src="${esc(mediaUrl(item.image_url))}" alt="${esc(item.name)}" />
+        <img src="${esc(mediaUrl(item.image_url))}" alt="${esc(item.name)}" decoding="async" />
         <div>
           <div class="cart-item-title">${esc(item.name)}</div>
           <div class="cart-item-meta">Size: ${esc(item.size)} • ${esc(item.color)}</div>
@@ -1057,10 +1057,10 @@ function renderProductModal(body, productId, data) {
     body.innerHTML = `
       <div class="pdp-grid">
         <div>
-          <img id="pdpMainImg" src="${esc(mediaUrl(gallery[0]))}" alt="${esc(p.name)}" class="pdp-main-img" />
+          <img id="pdpMainImg" src="${esc(mediaUrl(gallery[0]))}" alt="${esc(p.name)}" class="pdp-main-img" fetchpriority="high" decoding="async" />
           ${gallery.length > 1 ? `
             <div class="pdp-thumbs">
-              ${gallery.map((g, i) => `<img src="${esc(mediaUrl(g))}" class="pdp-thumb ${i === 0 ? 'active' : ''}" data-thumb="${esc(mediaUrl(g))}" />`).join('')}
+              ${gallery.map((g, i) => `<img src="${esc(mediaUrl(g))}" class="pdp-thumb ${i === 0 ? 'active' : ''}" data-thumb="${esc(mediaUrl(g))}" loading="lazy" decoding="async" />`).join('')}
             </div>
           ` : ''}
         </div>
@@ -1802,7 +1802,7 @@ function openWishlistModal() {
   } else {
     body.innerHTML = items.map(p => `
       <div class="cart-item" style="margin-bottom:10px">
-        <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" />
+        <img src="${esc(mediaUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async" />
         <div>
           <div class="cart-item-title">${esc(p.name)}</div>
           <div class="cart-item-meta">${formatMoney(p.price)}</div>

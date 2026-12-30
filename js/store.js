@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js?v=7';
+import { api, getAuthToken } from './api.js?v=8';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';

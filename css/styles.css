@@ -2469,7 +2469,7 @@ button, input, select, textarea {
 .tee-photo {
   position: absolute;
   inset: 0;
-  background-image: url('../assets/tee-front.png');
+  background-image: url('../assets/tee-front.webp');
   background-repeat: no-repeat;
   background-position: center;
   background-size: contain;
@@ -2478,7 +2478,7 @@ button, input, select, textarea {
 }
 
 .design-stage.side-back .tee-photo {
-  background-image: url('../assets/tee-back.png');
+  background-image: url('../assets/tee-back.webp');
 }
 
 /* Guide lines on the T-shirt picture. They show the best place but do not limit it. */

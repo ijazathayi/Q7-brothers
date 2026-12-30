@@ -1,5 +1,5 @@
-import { api, getAuthToken, getCachedUser } from './api.js?v=7';
-import { syncCartWithAccount, syncWishlistWithAccount } from './store.js?v=7';
+import { api, getAuthToken, getCachedUser } from './api.js?v=8';
+import { syncCartWithAccount, syncWishlistWithAccount } from './store.js?v=8';
 import { mediaUrl } from './config.js';
 import { enhanceSelects } from './dropdown.js';
 
@@ -7,8 +7,8 @@ const gate = document.getElementById('customGate');
 const editor = document.getElementById('customEditor');
 
 const MODEL_URL = './assets/models/tshirt/tshirt.glb';
-const TEE_FRONT_URL = './assets/tee-front.png';
-const TEE_BACK_URL = './assets/tee-back.png';
+const TEE_FRONT_URL = './assets/tee-front.webp';
+const TEE_BACK_URL = './assets/tee-back.webp';
 
 // The 2D editor picture is an orthographic front view of the 3D shirt.
 // The same world rectangle is the decal area on the 3D shirt, so a place on
@@ -1133,7 +1133,7 @@ async function startViewer() {
           sizes: [tshirtSize],
           colors: [{ name: 'Custom Design' }]
         };
-        const { addToCart } = await import('./store.js?v=7');
+        const { addToCart } = await import('./store.js?v=8');
         addToCart(product, tshirtSize, 'Custom Design', 1);
         saveStatus.textContent = 'Added to your bag. Redirecting to store...';
         setTimeout(() => { window.location.href = './index.html'; }, 800);
