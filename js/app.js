@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=8';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=9';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -18,7 +18,7 @@ import {
   detachAccountData,
   toggleWishlist,
   getCartTotals
-} from './store.js?v=8';
+} from './store.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 
