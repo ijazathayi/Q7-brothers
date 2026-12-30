@@ -1,5 +1,11 @@
+import { api, getAuthToken } from './api.js?v=5';
+
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
+// Which account owns the bag saved on this device. Empty means a guest bag.
+const CART_OWNER_KEY = 'q7_cart_owner_v1';
+// '1' means the local bag has changes that are not saved to the account yet.
+const CART_DIRTY_KEY = 'q7_cart_dirty_v1';
 
 function loadJson(key, fallback) {
   try {
@@ -8,6 +14,25 @@ function loadJson(key, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function getCartOwner() {
+  try { return localStorage.getItem(CART_OWNER_KEY) || ''; } catch { return ''; }
+}
+function setCartOwner(id) {
+  try {
+    if (id) localStorage.setItem(CART_OWNER_KEY, String(id));
+    else localStorage.removeItem(CART_OWNER_KEY);
+  } catch { /* ignore quota */ }
+}
+function isCartDirty() {
+  try { return localStorage.getItem(CART_DIRTY_KEY) === '1'; } catch { return false; }
+}
+function setCartDirty(value) {
+  try {
+    if (value) localStorage.setItem(CART_DIRTY_KEY, '1');
+    else localStorage.removeItem(CART_DIRTY_KEY);
+  } catch { /* ignore quota */ }
 }
 
 export const state = {
@@ -31,8 +56,137 @@ export const state = {
   liveConnected: false
 };
 
+function writeCart() {
+  try { localStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch { /* ignore quota */ }
+}
+
+function emitCartChanged() {
+  try { window.dispatchEvent(new Event('q7:cart-changed')); } catch { /* not in a browser */ }
+}
+
+// Replace the local bag with the given list. This does not send anything to the server.
+function applyCart(items) {
+  state.cart = Array.isArray(items) ? items : [];
+  writeCart();
+}
+
+let cartSyncTimer = null;
+
+function queueCartSync() {
+  const owner = getCartOwner();
+  if (!owner || !getAuthToken()) return; // A guest bag stays on this device until sign-in.
+  setCartDirty(true);
+  if (cartSyncTimer) clearTimeout(cartSyncTimer);
+  cartSyncTimer = setTimeout(pushCartToServer, 500);
+}
+
+async function pushCartToServer() {
+  cartSyncTimer = null;
+  const owner = getCartOwner();
+  if (!owner || !getAuthToken()) return;
+  const snapshot = JSON.stringify(state.cart);
+  try {
+    const res = await api.saveMyCart(JSON.parse(snapshot));
+    if (JSON.stringify(state.cart) === snapshot) {
+      setCartDirty(false);
+      // The server can fix an old price or stock value. Apply it when it differs.
+      if (Array.isArray(res.items) && JSON.stringify(res.items) !== snapshot) {
+        applyCart(res.items);
+        emitCartChanged();
+      }
+    } else {
+      queueCartSync(); // The bag changed again during the save. Save it again.
+    }
+  } catch {
+    // Keep the dirty mark. The next change or the next page load will try again.
+  }
+}
+
+// Two bags for the same account: same product joins and adds the quantity.
+function mergeCartItems(serverItems, localItems) {
+  const map = new Map();
+  for (const it of serverItems) {
+    if (it && it.key) map.set(it.key, { ...it });
+  }
+  for (const it of localItems) {
+    if (!it || !it.key) continue;
+    const prev = map.get(it.key);
+    if (prev) {
+      const stock = Math.max(1, Number(prev.stock_qty || it.stock_qty || 99));
+      map.set(it.key, {
+        ...prev,
+        qty: Math.min(stock, (Number(prev.qty) || 1) + (Number(it.qty) || 1))
+      });
+    } else {
+      map.set(it.key, { ...it });
+    }
+  }
+  return [...map.values()];
+}
+
+// Load the bag of this account and join it with the bag on this device.
+// Rules:
+// - First sign-in with a guest bag: join both bags and save them to the account.
+// - Same account on a second device: the account bag wins.
+// - Local changes that failed to save: send the local bag again.
+export async function syncCartWithAccount(user) {
+  const uid = user && user.id ? String(user.id) : '';
+  if (!uid || !getAuthToken()) return false;
+  const tokenAtStart = getAuthToken();
+  const owner = getCartOwner();
+
+  let serverItems;
+  try {
+    const res = await api.getMyCart();
+    serverItems = Array.isArray(res.items) ? res.items : [];
+  } catch {
+    return false; // Offline: keep the local bag.
+  }
+  if (getAuthToken() !== tokenAtStart) return false; // Signed out during the call.
+
+  let next;
+  try {
+    if (owner !== uid && !owner && state.cart.length > 0) {
+      // Guest bag joins the account bag.
+      const merged = mergeCartItems(serverItems, state.cart);
+      const res = await api.saveMyCart(merged);
+      next = Array.isArray(res.items) ? res.items : merged;
+    } else if (owner === uid && isCartDirty()) {
+      const res = await api.saveMyCart(state.cart);
+      next = Array.isArray(res.items) ? res.items : state.cart;
+    } else {
+      // Same account (fresh copy of the account bag) or a different account (replace it).
+      next = serverItems;
+    }
+  } catch {
+    if (owner === uid || !owner) {
+      setCartOwner(uid);
+      setCartDirty(true);
+    }
+    return false;
+  }
+
+  applyCart(next);
+  setCartOwner(uid);
+  setCartDirty(false);
+  emitCartChanged();
+  return true;
+}
+
+// Sign-out: remove the account bag from this device.
+export function detachCartFromAccount() {
+  if (cartSyncTimer) { clearTimeout(cartSyncTimer); cartSyncTimer = null; }
+  setCartOwner('');
+  setCartDirty(false);
+  applyCart([]);
+  emitCartChanged();
+}
+
+// Save the bag on this device and send it to the account when signed in.
 export function saveCart() {
-  localStorage.setItem(CART_KEY, JSON.stringify(state.cart));
+  writeCart();
+  emitCartChanged();
+  queueCartSync();
 }
 
 export function saveWishlist() {

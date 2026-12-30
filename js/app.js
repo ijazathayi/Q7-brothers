@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=5';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -13,9 +13,11 @@ import {
   removeFromCart,
   clearCart,
   syncCartWithProducts,
+  syncCartWithAccount,
+  detachCartFromAccount,
   toggleWishlist,
   getCartTotals
-} from './store.js';
+} from './store.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 
@@ -182,6 +184,26 @@ function applyStaffNav() {
   const show = hasStaffRole();
   document.querySelectorAll('[data-staff-only]').forEach(el => el.classList.toggle('hidden', !show));
 }
+
+// Check the account bag again when the customer comes back to this tab.
+let cartRefreshBusy = false;
+let lastCartRefresh = 0;
+async function refreshCartFromServer() {
+  if (cartRefreshBusy || !state.user || !getAuthToken()) return;
+  if (Date.now() - lastCartRefresh < 8000) return;
+  cartRefreshBusy = true;
+  lastCartRefresh = Date.now();
+  try {
+    await syncCartWithAccount(state.user);
+  } finally {
+    cartRefreshBusy = false;
+  }
+}
+window.addEventListener('focus', refreshCartFromServer);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshCartFromServer();
+});
+window.addEventListener('q7:cart-changed', () => { renderCart(); });
 
 async function loadCurrentUser() {
   if (!getAuthToken()) {
@@ -1502,9 +1524,13 @@ function promptSignIn(message, onSignedIn = null) {
   renderAuthForm($('accountModalBody'), 'login', message);
 }
 
-function finishSignedIn(user) {
+async function finishSignedIn(user) {
   state.user = user;
   applyStaffNav();
+  // Load the account bag first, then run the action that waited for sign-in.
+  try { await syncCartWithAccount(user); } catch { /* keep the local bag */ }
+  syncCartWithProducts(state.products);
+  renderCart();
   const next = afterLoginAction;
   afterLoginAction = null;
   closeModal('accountModal');
@@ -1548,6 +1574,7 @@ async function openAccountModal() {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
     state.user = null;
+    detachCartFromAccount();
     applyStaffNav();
     toast('Signed out');
     closeModal('accountModal');
@@ -1981,6 +2008,12 @@ async function init() {
     // Keep the cached shop on screen when the server is slow or asleep.
     if (!hadCache) showCatalogError(err);
   }
+
+  // Bring in the saved bag of the signed-in account (from any device).
+  if (state.user) {
+    try { await syncCartWithAccount(state.user); } catch { /* keep the local bag */ }
+  }
+  renderCart();
 
   // Open a product from a shared link, for example /#product-12.
   const productHash = /^#product-(\d+)$/.exec(location.hash);

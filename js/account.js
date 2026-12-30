@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=5';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney } from './store.js';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, detachCartFromAccount } from './store.js?v=5';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -759,6 +759,7 @@ function wireEvents() {
   $('accLogoutBtn').addEventListener('click', async () => {
     try { await api.logout(); } catch { /* ignore */ }
     setAuthToken('');
+    detachCartFromAccount();
     localStorage.removeItem(ACCOUNT_CACHE_KEY);
     currentUser = null;
     myOrders = [];
@@ -777,6 +778,8 @@ async function loadUserData() {
     api.getMyDesigns().catch(() => ({ designs: [] }))
   ]);
   currentUser = meRes.user || null;
+  // Keep the saved bag of this account in step with the other devices.
+  if (currentUser) syncCartWithAccount(currentUser).catch(() => {});
   state.settings = sfRes.settings || {};
   myOrders = ordersRes.orders || [];
   reviewableItems = ordersRes.reviewable || [];

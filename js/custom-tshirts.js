@@ -1,4 +1,4 @@
-import { api, getAuthToken, getCachedUser } from './api.js';
+import { api, getAuthToken, getCachedUser } from './api.js?v=5';
 import { mediaUrl } from './config.js';
 import { enhanceSelects } from './dropdown.js';
 
@@ -1132,7 +1132,7 @@ async function startViewer() {
           sizes: [tshirtSize],
           colors: [{ name: 'Custom Design' }]
         };
-        const { addToCart } = await import('./store.js');
+        const { addToCart } = await import('./store.js?v=5');
         addToCart(product, tshirtSize, 'Custom Design', 1);
         saveStatus.textContent = 'Added to your bag. Redirecting to store...';
         setTimeout(() => { window.location.href = './index.html'; }, 800);

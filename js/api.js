@@ -153,6 +153,11 @@ export const api = {
     return data;
   },
   getMyOrders: () => request('/api/account/orders'),
+  getMyCart: () => request('/api/account/cart'),
+  saveMyCart: (items) => request('/api/account/cart', {
+    method: 'PUT',
+    body: JSON.stringify({ items })
+  }),
   updateProfile: (payload) => request('/api/account/profile', {
     method: 'PUT',
     body: JSON.stringify(payload)
