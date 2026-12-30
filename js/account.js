@@ -83,6 +83,7 @@ function upiPayBlockHtml(o) {
       <div class="upi-amount">${formatMoney(o.total)}</div>
       <p class="upi-note">Scan the QR with any UPI app, or tap the button on your phone. The amount is fixed for this order.</p>
       <a class="btn-gold btn-block" href="${esc(o.upi_link)}" rel="noopener">Pay by UPI App</a>
+      ${o.upi_id ? `<p class="upi-note">QR not working? Open your UPI app, choose Pay to UPI ID, and enter <strong style="user-select:all">${esc(o.upi_id)}</strong> with the amount ${formatMoney(o.total)}.</p>` : ''}
       <form class="stack-form upi-utr-form" data-utr-form="${esc(o.order_number)}" style="margin-top:12px">
         <div class="form-group">
           <label for="upiUtr-${esc(o.order_number)}">UTR / Reference Number (optional)</label>

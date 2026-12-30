@@ -56,6 +56,11 @@ export function buildReceiptDocument(order, standalone = false) {
     ['Total', formatMoney(order.total)]
   ];
 
+  const isUpiPending = String(order.payment_method || '').toUpperCase() === 'UPI'
+    && String(order.payment_status || 'pending') !== 'paid'
+    && order.status !== 'cancelled';
+  const statusText = isUpiPending ? 'Payment Pending' : (order.status || 'pending');
+
   const totalsHtml = totals.map(([label, value], idx) => {
     const last = idx === totals.length - 1;
     return `<tr class="${last ? 'grand' : ''}"><td>${esc(label)}</td><td class="num">${esc(value)}</td></tr>`;
@@ -106,9 +111,9 @@ export function buildReceiptDocument(order, standalone = false) {
     <div class="head">
       <div>
         <div class="brand">Q7 Brothers</div>
-        <div class="doc-type">Receipt &bull; Proof of Purchase</div>
+        <div class="doc-type">${isUpiPending ? 'Order Summary &bull; Not Paid Yet' : 'Receipt &bull; Proof of Purchase'}</div>
       </div>
-      <span class="status">${esc(order.status || 'pending')}</span>
+      <span class="status">${esc(statusText)}</span>
     </div>
     <div class="body">
       <div class="meta">
@@ -136,7 +141,9 @@ export function buildReceiptDocument(order, standalone = false) {
       </div>
 
       <div class="note">
-        This receipt is your proof of purchase from Q7 Brothers. Keep the order number <strong>${esc(order.order_number)}</strong> for order tracking.
+        ${isUpiPending
+          ? `Payment is pending for this order. This receipt is not proof of payment. Pay ${esc(formatMoney(order.total))} in your UPI app${order.upi_id ? ` to <strong>${esc(order.upi_id)}</strong>` : ''}, then wait for us to check the bank statement.`
+          : `This receipt is your proof of purchase from Q7 Brothers. Keep the order number <strong>${esc(order.order_number)}</strong> for order tracking.`}
         ${order.notes ? `<br>Order notes: ${esc(order.notes)}` : ''}
       </div>
     </div>
