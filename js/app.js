@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=11';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=12';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -19,7 +19,7 @@ import {
   toggleWishlist,
   getCartTotals,
   couponEffectivePercent
-} from './store.js?v=11';
+} from './store.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 
@@ -918,17 +918,24 @@ function renderCart() {
   if (state.coupon) {
     const c = state.coupon;
     $('appliedCouponBadge').classList.remove('hidden');
-    const remaining = Number(c.min_order || 0) - totals.subtotal;
-    if (remaining > 0) {
-      $('appliedCouponText').textContent = `Code ${c.code} applied — add ${formatMoney(remaining)} more to use it`;
+    const remaining = Number(c.min_order || 0) - totals.couponEligible;
+    const moreItems = Number(c.min_items || 0) - totals.count;
+    const note = c.description ? ` — ${c.description}` : '';
+    const restricted = c.applies_to && c.applies_to !== 'all' && totals.couponEligible <= 0;
+    if (restricted) {
+      $('appliedCouponText').textContent = `Code ${c.code} applied — add a selected ${c.applies_to === 'categories' ? 'category item' : 'product'} to use it${note}`;
+    } else if (moreItems > 0) {
+      $('appliedCouponText').textContent = `Code ${c.code} applied — add ${moreItems} more item${moreItems > 1 ? 's' : ''} to use it${note}`;
+    } else if (remaining > 0) {
+      $('appliedCouponText').textContent = `Code ${c.code} applied — add ${formatMoney(remaining)} more to use it${note}`;
     } else if (c.type === 'shipping') {
-      $('appliedCouponText').textContent = `Code ${c.code} applied (free shipping)`;
+      $('appliedCouponText').textContent = `Code ${c.code} applied (free shipping)${note}`;
     } else if (c.type === 'percent') {
-      const pct = couponEffectivePercent(c, totals.subtotal);
+      const pct = couponEffectivePercent(c, totals.couponEligible);
       const cap = Number(c.max_discount) > 0 ? `, up to ${formatMoney(c.max_discount)}` : '';
-      $('appliedCouponText').textContent = `Code ${c.code} applied (${pct}% off${cap})`;
+      $('appliedCouponText').textContent = `Code ${c.code} applied (${pct}% off${cap})${note}`;
     } else {
-      $('appliedCouponText').textContent = `Code ${c.code} applied (${formatMoney(c.value)} off)`;
+      $('appliedCouponText').textContent = `Code ${c.code} applied (${formatMoney(c.value)} off)${note}`;
     }
   } else {
     $('appliedCouponBadge').classList.add('hidden');
@@ -1669,7 +1676,8 @@ async function finishSignedIn(user) {
 async function applyCouponCode(code) {
   try {
     const { subtotal } = getCartTotals();
-    const res = await api.validateCoupon(code, subtotal);
+    const items = state.cart.map(i => ({ product_id: i.product_id, qty: i.qty, unit_price: i.price }));
+    const res = await api.validateCoupon(code, subtotal, items);
     state.coupon = res.coupon;
     state.couponDiscount = res.discount;
     $('couponInput').value = '';

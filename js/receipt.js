@@ -1,4 +1,4 @@
-import { formatMoney } from './store.js?v=11';
+import { formatMoney } from './store.js?v=12';
 
 const PAYMENT_LABELS = {
   COD: 'Cash on Delivery',

@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js?v=11';
+import { api, getAuthToken } from './api.js?v=12';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
@@ -428,21 +428,45 @@ export function couponDiscountFor(coupon, subtotal) {
   return Math.min(sub, cap > 0 ? Math.min(raw, cap) : raw);
 }
 
+// Value of the cart items this coupon can discount (must match backend/src/coupons.js).
+// For an "all products" coupon, the full subtotal is eligible.
+export function couponEligibleSubtotal(coupon, cart = state.cart, products = state.products) {
+  const subtotal = cart.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
+  if (!coupon || !coupon.applies_to || coupon.applies_to === 'all') return subtotal;
+  const ids = (coupon.applies_to === 'categories' ? coupon.category_ids : coupon.product_ids || []).map(Number).filter(n => n > 0);
+  if (!ids.length) return 0;
+  let sum = 0;
+  for (const item of cart) {
+    if (!item.product_id) continue;
+    if (coupon.applies_to === 'products') {
+      if (ids.includes(Number(item.product_id))) sum += Number(item.price) * Number(item.qty);
+    } else {
+      const product = (products || []).find(p => Number(p.id) === Number(item.product_id));
+      if (product && ids.includes(Number(product.category_id))) sum += Number(item.price) * Number(item.qty);
+    }
+  }
+  return Math.round(sum * 100) / 100;
+}
+
 export function getCartTotals() {
   const subtotal = state.cart.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
   const freeThreshold = Number(state.settings.free_shipping_threshold ?? 1499);
   const flatShipping = Number(state.settings.shipping_fee ?? 99);
   const taxRate = Number(state.settings.tax_rate ?? 0);
+  const count = state.cart.reduce((sum, item) => sum + Number(item.qty), 0);
 
-  const couponOk = !!state.coupon && state.cart.length > 0 && subtotal >= Number(state.coupon.min_order || 0);
-  const discount = couponOk ? couponDiscountFor(state.coupon, subtotal) : 0;
+  const couponEligible = couponEligibleSubtotal(state.coupon, state.cart, state.products);
+  const couponOk = !!state.coupon && state.cart.length > 0
+    && count >= Number(state.coupon.min_items || 0)
+    && couponEligible > 0
+    && couponEligible >= Number(state.coupon.min_order || 0);
+  const discount = couponOk ? couponDiscountFor(state.coupon, couponEligible) : 0;
   const afterDiscount = Math.max(0, subtotal - discount);
   const freeByCoupon = couponOk && state.coupon.type === 'shipping';
   const shipping = freeByCoupon || afterDiscount >= freeThreshold || afterDiscount === 0 ? 0 : flatShipping;
   const tax = taxRate > 0 ? Math.round((afterDiscount * taxRate) / 100 * 100) / 100 : 0;
   const total = Math.round((afterDiscount + shipping + tax) * 100) / 100;
-  const count = state.cart.reduce((sum, item) => sum + Number(item.qty), 0);
   const freeShippingRemaining = freeByCoupon ? 0 : Math.max(0, freeThreshold - afterDiscount);
 
-  return { subtotal, discount, shipping, tax, total, count, freeThreshold, freeShippingRemaining };
+  return { subtotal, discount, shipping, tax, total, count, freeThreshold, freeShippingRemaining, couponEligible };
 }

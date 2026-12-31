@@ -110,9 +110,9 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(payload)
   }),
-  validateCoupon: (code, subtotal) => request('/api/coupons/validate', {
+  validateCoupon: (code, subtotal, items = []) => request('/api/coupons/validate', {
     method: 'POST',
-    body: JSON.stringify({ code, subtotal })
+    body: JSON.stringify({ code, subtotal, items })
   }),
   placeOrder: (payload) => request('/api/orders', {
     method: 'POST',
