@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=10';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=11';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -17,8 +17,9 @@ import {
   syncWishlistWithAccount,
   detachAccountData,
   toggleWishlist,
-  getCartTotals
-} from './store.js?v=10';
+  getCartTotals,
+  couponEffectivePercent
+} from './store.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 
@@ -452,10 +453,20 @@ function renderPromotions() {
   }
   sec.classList.remove('hidden');
   strip.innerHTML = state.promotions.slice(0, 3).map(c => {
-    const label = c.type === 'percent' ? `${c.value}% OFF` : `${formatMoney(c.value)} OFF`;
+    let label;
+    if (c.type === 'shipping') {
+      label = 'FREE SHIPPING';
+    } else if (c.type === 'percent') {
+      const tiers = Array.isArray(c.tiers) ? c.tiers : [];
+      const top = Math.max(Number(c.value) || 0, ...tiers.map(t => Number(t.percent) || 0));
+      label = tiers.length ? `UP TO ${top}% OFF` : `${c.value}% OFF`;
+    } else {
+      label = `${formatMoney(c.value)} OFF`;
+    }
+    const minText = Number(c.min_order) > 0 ? `on orders above ${formatMoney(c.min_order)}` : 'on every order';
     return `
       <div class="promo-chip">
-        <span>🔥 <strong>${esc(label)}</strong> on orders above ${formatMoney(c.min_order)} — use</span>
+        <span>🔥 <strong>${esc(label)}</strong> ${esc(minText)} — use</span>
         <code class="copy-code" data-code="${esc(c.code)}" title="Click to copy">${esc(c.code)}</code>
       </div>
     `;
@@ -905,8 +916,20 @@ function renderCart() {
   }
 
   if (state.coupon) {
+    const c = state.coupon;
     $('appliedCouponBadge').classList.remove('hidden');
-    $('appliedCouponText').textContent = `Code ${state.coupon.code} applied (${state.coupon.type === 'percent' ? state.coupon.value + '%' : formatMoney(state.coupon.value)} off)`;
+    const remaining = Number(c.min_order || 0) - totals.subtotal;
+    if (remaining > 0) {
+      $('appliedCouponText').textContent = `Code ${c.code} applied — add ${formatMoney(remaining)} more to use it`;
+    } else if (c.type === 'shipping') {
+      $('appliedCouponText').textContent = `Code ${c.code} applied (free shipping)`;
+    } else if (c.type === 'percent') {
+      const pct = couponEffectivePercent(c, totals.subtotal);
+      const cap = Number(c.max_discount) > 0 ? `, up to ${formatMoney(c.max_discount)}` : '';
+      $('appliedCouponText').textContent = `Code ${c.code} applied (${pct}% off${cap})`;
+    } else {
+      $('appliedCouponText').textContent = `Code ${c.code} applied (${formatMoney(c.value)} off)`;
+    }
   } else {
     $('appliedCouponBadge').classList.add('hidden');
   }

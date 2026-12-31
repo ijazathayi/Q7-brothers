@@ -1,4 +1,4 @@
-import { api, getAuthToken } from './api.js?v=10';
+import { api, getAuthToken } from './api.js?v=11';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
@@ -395,26 +395,54 @@ export function toggleWishlist(productId) {
   return state.wishlist.includes(id);
 }
 
+// Coupon math must match the backend (backend/src/coupons.js).
+export function couponTiers(coupon) {
+  const raw = coupon && coupon.tiers;
+  let list = raw;
+  if (typeof raw === 'string') {
+    try { list = JSON.parse(raw); } catch { list = []; }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map(t => ({ min_order: Number(t.min_order), percent: Number(t.percent) }))
+    .filter(t => Number.isFinite(t.min_order) && t.min_order >= 0 && Number.isFinite(t.percent) && t.percent > 0 && t.percent <= 100)
+    .sort((a, b) => a.min_order - b.min_order);
+}
+
+// Percent that applies to this subtotal. The best matching slab wins.
+export function couponEffectivePercent(coupon, subtotal) {
+  let percent = Number(coupon.value) || 0;
+  for (const t of couponTiers(coupon)) {
+    if (subtotal >= t.min_order) percent = Math.max(percent, t.percent);
+  }
+  return Math.min(100, Math.max(0, percent));
+}
+
+// Rupee discount for this subtotal. Free-shipping coupons give 0 rupees off.
+export function couponDiscountFor(coupon, subtotal) {
+  const sub = Math.max(0, Number(subtotal) || 0);
+  if (!coupon || coupon.type === 'shipping') return 0;
+  if (coupon.type === 'fixed') return Math.min(sub, Math.max(0, Number(coupon.value) || 0));
+  const raw = Math.round((sub * couponEffectivePercent(coupon, sub)) / 100 * 100) / 100;
+  const cap = Number(coupon.max_discount) || 0;
+  return Math.min(sub, cap > 0 ? Math.min(raw, cap) : raw);
+}
+
 export function getCartTotals() {
   const subtotal = state.cart.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
   const freeThreshold = Number(state.settings.free_shipping_threshold ?? 1499);
   const flatShipping = Number(state.settings.shipping_fee ?? 99);
   const taxRate = Number(state.settings.tax_rate ?? 0);
 
-  let discount = 0;
-  if (state.coupon && subtotal >= Number(state.coupon.min_order || 0)) {
-    if (state.coupon.type === 'percent') {
-      discount = Math.round((subtotal * Number(state.coupon.value)) / 100 * 100) / 100;
-    } else {
-      discount = Math.min(subtotal, Number(state.coupon.value));
-    }
-  }
+  const couponOk = !!state.coupon && state.cart.length > 0 && subtotal >= Number(state.coupon.min_order || 0);
+  const discount = couponOk ? couponDiscountFor(state.coupon, subtotal) : 0;
   const afterDiscount = Math.max(0, subtotal - discount);
-  const shipping = afterDiscount >= freeThreshold || afterDiscount === 0 ? 0 : flatShipping;
+  const freeByCoupon = couponOk && state.coupon.type === 'shipping';
+  const shipping = freeByCoupon || afterDiscount >= freeThreshold || afterDiscount === 0 ? 0 : flatShipping;
   const tax = taxRate > 0 ? Math.round((afterDiscount * taxRate) / 100 * 100) / 100 : 0;
   const total = Math.round((afterDiscount + shipping + tax) * 100) / 100;
   const count = state.cart.reduce((sum, item) => sum + Number(item.qty), 0);
-  const freeShippingRemaining = Math.max(0, freeThreshold - afterDiscount);
+  const freeShippingRemaining = freeByCoupon ? 0 : Math.max(0, freeThreshold - afterDiscount);
 
   return { subtotal, discount, shipping, tax, total, count, freeThreshold, freeShippingRemaining };
 }
