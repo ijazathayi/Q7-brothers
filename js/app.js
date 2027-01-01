@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=12';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=13';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -19,12 +19,15 @@ import {
   toggleWishlist,
   getCartTotals,
   couponEffectivePercent
-} from './store.js?v=12';
+} from './store.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 
 let heroTimer = null;
 let savedAddresses = [];
+const ORDER_NOTICE_DISMISS_KEY = 'q7_order_notice_dismiss_v1';
+let homeOrders = [];
+let homeOrdersBusy = false;
 
 // Phone number for the WhatsApp help button. It comes from the store contact phone.
 function whatsAppUrl(text) {
@@ -212,7 +215,8 @@ async function refreshCartFromServer() {
     await Promise.all([
       syncCartWithAccount(state.user),
       syncWishlistWithAccount(state.user),
-      loadSavedAddresses()
+      loadSavedAddresses(),
+      loadHomeOrders()
     ]);
   } finally {
     cartRefreshBusy = false;
@@ -260,6 +264,123 @@ async function loadCurrentUser() {
     if (!getAuthToken()) state.user = null;
   }
   applyStaffNav();
+}
+
+// ==================== HOME ORDER NOTICE ====================
+// Signed-in customers see their open orders and pending UPI payments on the home page.
+const ORDER_STATUS_TEXT = {
+  pending: 'Waiting for confirmation',
+  confirmed: 'Confirmed',
+  packed: 'Packed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled'
+};
+
+function orderStatusLabel(status) {
+  return ORDER_STATUS_TEXT[String(status || 'pending')] || String(status || '');
+}
+
+function orderNeedsUpiPayment(order) {
+  return String(order.payment_method || '').toUpperCase() === 'UPI'
+    && String(order.payment_status || 'pending') !== 'paid'
+    && order.status !== 'cancelled';
+}
+
+function isOrderNoticeDismissed(key) {
+  try { return localStorage.getItem(ORDER_NOTICE_DISMISS_KEY) === key; } catch { return false; }
+}
+
+function dismissOrderNotice(key) {
+  try { localStorage.setItem(ORDER_NOTICE_DISMISS_KEY, key); } catch { /* ignore quota */ }
+}
+
+function homeOrderText(order) {
+  const unpaid = orderNeedsUpiPayment(order);
+  const submitted = String(order.payment_status) === 'submitted';
+  if (unpaid && submitted) {
+    return { tone: 'info', title: 'Payment check in progress', text: `We received your UTR for order ${order.order_number}. We will confirm the order after we check the bank statement.` };
+  }
+  if (unpaid) {
+    return { tone: 'alert', title: 'Payment pending', text: `Order ${order.order_number} is waiting for a UPI payment of ${formatMoney(order.total)}. Pay now to complete your order.` };
+  }
+  switch (order.status) {
+    case 'pending': return { tone: 'info', title: 'Order placed', text: `Order ${order.order_number} is placed and waiting for confirmation.` };
+    case 'confirmed': return { tone: 'info', title: 'Order confirmed', text: `Order ${order.order_number} is confirmed. We are preparing it for dispatch.` };
+    case 'packed': return { tone: 'info', title: 'Order packed', text: `Order ${order.order_number} is packed and ready for pickup by the courier.` };
+    case 'shipped': return { tone: 'info', title: 'Order shipped', text: `Order ${order.order_number} is on the way to you.` };
+    case 'delivered': return { tone: 'success', title: 'Order delivered', text: `Order ${order.order_number} is delivered. Thank you for shopping with Q7 Brothers.` };
+    default: return { tone: 'info', title: `Order ${orderStatusLabel(order.status)}`, text: `Order ${order.order_number} is ${orderStatusLabel(order.status).toLowerCase()}.` };
+  }
+}
+
+function renderHomeOrderNotice() {
+  const wrap = $('homeOrderNotice');
+  if (!wrap) return;
+  if (!state.user || !getAuthToken() || homeOrders.length === 0) {
+    wrap.innerHTML = '';
+    wrap.classList.add('hidden');
+    return;
+  }
+  const sorted = [...homeOrders].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const rows = sorted.filter(o => !['delivered', 'cancelled'].includes(o.status));
+  // Show the latest delivered order for 7 days as a success message, until the customer closes it.
+  const delivered = sorted.find(o => o.status === 'delivered');
+  const deliveredFresh = delivered && (Date.now() - new Date(delivered.updated_at || delivered.created_at).getTime()) < 7 * 24 * 60 * 60 * 1000;
+  if (deliveredFresh && !rows.some(o => o.order_number === delivered.order_number) && !isOrderNoticeDismissed(`${delivered.order_number}:delivered`)) {
+    rows.push(delivered);
+  }
+  if (rows.length === 0) {
+    wrap.innerHTML = '';
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = rows.slice(0, 3).map(o => {
+    const info = homeOrderText(o);
+    // After the UTR is submitted the customer waits for the shop check. Do not ask to pay again.
+    const canPay = orderNeedsUpiPayment(o) && String(o.payment_status || 'pending') === 'pending';
+    return `
+      <div class="home-order-item ${info.tone}">
+        <div class="home-order-info">
+          <strong class="home-order-title">${esc(info.title)}</strong>
+          <p class="home-order-text">${esc(info.text)}</p>
+        </div>
+        <div class="home-order-actions">
+          ${canPay ? `<button type="button" class="btn-gold btn-sm" data-home-pay="${esc(o.order_number)}">Pay Now</button>` : ''}
+          <a class="btn-outline btn-sm" href="./account.html#orders">View Order</a>
+          ${o.status === 'delivered' ? `<button type="button" class="home-order-close" data-home-dismiss="${esc(o.order_number)}:delivered" aria-label="Dismiss message">✕</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+  wrap.querySelectorAll('[data-home-pay]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const o = homeOrders.find(x => x.order_number === btn.dataset.homePay);
+      if (o) openUpiPaymentModal(o);
+    });
+  });
+  wrap.querySelectorAll('[data-home-dismiss]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      dismissOrderNotice(btn.dataset.homeDismiss);
+      renderHomeOrderNotice();
+    });
+  });
+}
+
+async function loadHomeOrders() {
+  if (!state.user || !getAuthToken()) {
+    homeOrders = [];
+    renderHomeOrderNotice();
+    return;
+  }
+  if (homeOrdersBusy) return;
+  homeOrdersBusy = true;
+  try {
+    const res = await api.getMyOrders();
+    homeOrders = Array.isArray(res.orders) ? res.orders : [];
+  } catch { /* keep the last known list */ }
+  finally { homeOrdersBusy = false; }
+  renderHomeOrderNotice();
 }
 
 // ==================== RENDERERS ====================
@@ -1327,7 +1448,7 @@ function upiPaymentBlockHtml(order) {
   return `
     <div class="upi-pay">
       <h2 class="modal-title">${order.upi_link ? 'Complete Your UPI Payment' : 'Payment Pending'}</h2>
-      <p class="modal-subtitle">Order <strong class="gold-text">${esc(order.order_number)}</strong> • Payment pending</p>
+      <p class="modal-subtitle">Order <strong class="gold-text">${esc(order.order_number)}</strong> • <span data-upi-state>${esc(paymentStatusText(order))}</span></p>
       <div class="upi-amount">${formatMoney(order.total)}</div>
       ${apps
         ? `<p class="upi-note">Tap your UPI app below. The amount and order number fill in by themselves.</p>
@@ -1345,14 +1466,21 @@ function upiPaymentBlockHtml(order) {
       <p class="upi-note upi-return-note" hidden>Welcome back. If your payment is done, enter the UTR below and tap Submit. We check it in our bank statement.</p>
       <form id="upiUtrForm" class="stack-form" style="margin-top:16px">
         <div class="form-group">
-          <label for="upiUtr">UTR / Reference Number (optional)</label>
-          <input type="text" id="upiUtr" value="${esc(order.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" ${submitted ? 'disabled' : ''} />
+          <label for="upiUtr">UTR / Reference Number *</label>
+          <input type="text" id="upiUtr" value="${esc(order.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" required minlength="6" maxlength="30" ${submitted ? 'disabled' : ''} />
         </div>
         <button type="submit" class="btn-outline btn-block" id="upiUtrBtn" ${submitted ? 'disabled' : ''}>${submitted ? 'UTR Submitted' : "I've Paid — Submit UTR"}</button>
       </form>
       <p class="upi-note">We ship after we check the payment in our bank statement. Enter the UTR to help us find it faster.</p>
     </div>
   `;
+}
+
+// Update the payment status text on screen after the customer submits the UTR.
+function refreshUpiStatusText(root, order) {
+  if (!root) return;
+  const label = paymentStatusText(order);
+  root.querySelectorAll('[data-upi-state], [data-upi-status]').forEach(el => { el.textContent = label; });
 }
 
 function wireUpiUtrForm(order, onUpdated) {
@@ -1362,10 +1490,16 @@ function wireUpiUtrForm(order, onUpdated) {
     e.preventDefault();
     const input = $('upiUtr');
     const btn = $('upiUtrBtn');
+    const utrValue = (input?.value || '').trim();
+    if (!utrValue) {
+      toast('Enter the UTR / reference number from your payment app.', 'error');
+      input?.focus();
+      return;
+    }
     btn.disabled = true;
     btn.textContent = 'Saving...';
     try {
-      const res = await api.submitUtr(order.order_number, (input?.value || '').trim());
+      const res = await api.submitUtr(order.order_number, utrValue);
       if (res.order) Object.assign(order, res.order);
       if (input) input.disabled = true;
       btn.textContent = 'UTR Submitted';
@@ -1389,7 +1523,7 @@ function openUpiPaymentModal(order) {
       <div class="order-receipt-card">
         <div class="receipt-row"><span>Order Number</span><strong class="gold-text">${esc(order.order_number)}</strong></div>
         <div class="receipt-row"><span>Total</span><strong>${formatMoney(order.total)}</strong></div>
-        <div class="receipt-row"><span>Payment Status</span><strong>${esc(paymentStatusText(order))}</strong></div>
+        <div class="receipt-row"><span>Payment Status</span><strong data-upi-status>${esc(paymentStatusText(order))}</strong></div>
         ${items.length ? `<div class="receipt-items">${items.map(i => `
           <div class="receipt-item">
             <span class="receipt-item-name">${esc(i.product_name)}<small>Size ${esc(i.size)} • ${esc(i.color)} • Qty ${Number(i.qty) || 1}</small></span>
@@ -1402,7 +1536,7 @@ function openUpiPaymentModal(order) {
       </div>
     </div>
   `;
-  wireUpiUtrForm(order);
+  wireUpiUtrForm(order, (updated) => refreshUpiStatusText(body, updated));
   wireUpiAppReturn(body);
   $('receiptOrderBtn')?.addEventListener('click', () => openOrderReceipt(order));
   $('doneOrderBtn')?.addEventListener('click', () => closeModal('checkoutModal'));
@@ -1569,6 +1703,7 @@ async function openCheckoutModal() {
       clearCart();
       renderCartBadge();
       await loadProducts();
+      loadHomeOrders();
 
       const emailSent = Boolean(email_sent);
       const payLabel = paymentLabel(order.payment_method);
@@ -1581,8 +1716,9 @@ async function openCheckoutModal() {
         <div class="order-success">
           ${pendingUpi ? upiPaymentBlockHtml(order) : `
             <div class="order-success-icon">✓</div>
-            <h2 class="modal-title">Order Confirmed!</h2>
+            <h2 class="modal-title">Order Placed!</h2>
             <p class="modal-subtitle">Thank you, <strong>${esc(order.customer_name)}</strong>. Your Q7 Brothers gear is locked in.</p>
+            <p class="order-email-note">We will confirm your order shortly. Track the status in My Account.</p>
             <p class="order-email-note">${emailSent
               ? `A confirmation email is on its way to <strong>${esc(order.email)}</strong>.`
               : `Keep your order number safe. You can find this order in <a href="./account.html" class="gold-text">My Account</a>.`}</p>
@@ -1591,8 +1727,8 @@ async function openCheckoutModal() {
             <div class="receipt-row"><span>Order Number</span><strong class="gold-text">${esc(order.order_number)}</strong></div>
             <div class="receipt-row"><span>Date</span><strong>${esc(formatOrderDate(order.created_at))}</strong></div>
             <div class="receipt-row"><span>Payment</span><strong>${esc(payLabel)}</strong></div>
-            ${String(order.payment_method || '').toUpperCase() === 'UPI' ? `<div class="receipt-row"><span>Payment Status</span><strong>${esc(paymentStatusText(order))}</strong></div>` : ''}
-            <div class="receipt-row"><span>Status</span><strong class="receipt-status">${esc(order.status)}</strong></div>
+            ${String(order.payment_method || '').toUpperCase() === 'UPI' ? `<div class="receipt-row"><span>Payment Status</span><strong data-upi-status>${esc(paymentStatusText(order))}</strong></div>` : ''}
+            <div class="receipt-row"><span>Status</span><strong class="receipt-status">${esc(orderStatusLabel(order.status))}</strong></div>
             <div class="receipt-items">
               ${orderItems.map(i => `
                 <div class="receipt-item">
@@ -1617,7 +1753,7 @@ async function openCheckoutModal() {
         </div>
       `;
       if (pendingUpi) {
-        wireUpiUtrForm(order);
+        wireUpiUtrForm(order, (updated) => { refreshUpiStatusText(body, updated); loadHomeOrders(); });
         wireUpiAppReturn(body);
       }
       $('receiptOrderBtn').addEventListener('click', () => openOrderReceipt(order));
@@ -1660,7 +1796,8 @@ async function finishSignedIn(user) {
     await Promise.all([
       syncCartWithAccount(user),
       syncWishlistWithAccount(user),
-      loadSavedAddresses()
+      loadSavedAddresses(),
+      loadHomeOrders()
     ]);
   } catch { /* keep the local bag */ }
   syncCartWithProducts(state.products);
@@ -1712,6 +1849,8 @@ async function openAccountModal() {
     state.user = null;
     detachAccountData();
     savedAddresses = [];
+    homeOrders = [];
+    renderHomeOrderNotice();
     applyStaffNav();
     toast('Signed out');
     closeModal('accountModal');
@@ -2152,7 +2291,8 @@ async function init() {
       await Promise.all([
         syncCartWithAccount(state.user),
         syncWishlistWithAccount(state.user),
-        loadSavedAddresses()
+        loadSavedAddresses(),
+        loadHomeOrders()
       ]);
     } catch { /* keep the local bag */ }
   }
@@ -2177,6 +2317,7 @@ async function init() {
         toast('Storefront updated from database', 'success');
       } else if (evt.entity === 'orders') {
         await loadProducts();
+        if (state.user) await loadHomeOrders();
       }
     },
     (connected) => {

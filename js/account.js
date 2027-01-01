@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=12';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=13';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=12';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=13';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -136,8 +136,8 @@ function upiPayBlockHtml(o) {
       <p class="upi-note upi-return-note" hidden>Welcome back. If your payment is done, enter the UTR below and tap Submit. We check it in our bank statement.</p>
       <form class="stack-form upi-utr-form" data-utr-form="${esc(o.order_number)}" style="margin-top:12px">
         <div class="form-group">
-          <label for="upiUtr-${esc(o.order_number)}">UTR / Reference Number (optional)</label>
-          <input type="text" id="upiUtr-${esc(o.order_number)}" value="${esc(o.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" ${submitted ? 'disabled' : ''} />
+          <label for="upiUtr-${esc(o.order_number)}">UTR / Reference Number *</label>
+          <input type="text" id="upiUtr-${esc(o.order_number)}" value="${esc(o.upi_utr || '')}" placeholder="UTR from your payment app" autocomplete="off" required minlength="6" maxlength="30" ${submitted ? 'disabled' : ''} />
         </div>
         <button type="submit" class="btn-outline btn-block" ${submitted ? 'disabled' : ''}>${submitted ? 'UTR Submitted' : "I've Paid — Submit UTR"}</button>
       </form>
@@ -408,10 +408,15 @@ function renderTab(tab) {
         const orderNumber = form.dataset.utrForm;
         const input = form.querySelector('input');
         const btn = form.querySelector('button');
+        const utrValue = (input?.value || '').trim();
+        if (!utrValue) {
+          toast('Enter the UTR / reference number from your payment app.', 'error');
+          return;
+        }
         btn.disabled = true;
         btn.textContent = 'Saving...';
         try {
-          const res = await api.submitUtr(orderNumber, (input?.value || '').trim());
+          const res = await api.submitUtr(orderNumber, utrValue);
           const o = myOrders.find(x => x.order_number === orderNumber);
           if (o && res.order) Object.assign(o, res.order);
           writeAccountCache();
@@ -820,6 +825,9 @@ async function init() {
   initImageLoaders();
   wireEvents();
   initPasswordToggles();
+  // Open a tab from the link, for example account.html#orders.
+  const hashTab = location.hash.replace(/^#/, '');
+  if (['overview', 'orders', 'designs', 'wishlist', 'addresses', 'profile'].includes(hashTab)) activeTab = hashTab;
   if (!getAuthToken()) {
     showAuth();
     return;

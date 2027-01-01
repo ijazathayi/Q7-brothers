@@ -130,7 +130,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=12" />
+  <link rel="stylesheet" href="./css/styles.css?v=13" />
 </head>
 <body>
   <noscript>
@@ -221,6 +221,9 @@
   </header>
 
   <main id="top">
+    <!-- Order notice for the signed-in customer (pending payment and open orders) -->
+    <section id="homeOrderNotice" class="container home-order-notice hidden" aria-live="polite"></section>
+
     <!-- Dynamic Hero Banner Carousel (driven by DB banners table) -->
     <section class="hero-section">
       <div id="heroSlides" class="hero-slides" aria-busy="true">
@@ -753,7 +756,7 @@
   <!-- Toast Stack -->
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="./js/cookie-notice.js?v=12"></script>
-  <script type="module" src="./js/app.js?v=12"></script>
+  <script src="./js/cookie-notice.js?v=13"></script>
+  <script type="module" src="./js/app.js?v=13"></script>
 </body>
 </html>
