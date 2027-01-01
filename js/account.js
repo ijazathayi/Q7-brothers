@@ -1,9 +1,9 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=13';
+import { api, getAuthToken, getCachedUser, setAuthToken } from './api.js?v=14';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
-import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=13';
+import { state, addToCart, toggleWishlist, formatMoney, syncCartWithAccount, syncWishlistWithAccount, detachAccountData } from './store.js?v=14';
 import { openOrderReceipt } from './receipt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -829,6 +829,7 @@ async function init() {
   const hashTab = location.hash.replace(/^#/, '');
   if (['overview', 'orders', 'designs', 'wishlist', 'addresses', 'profile'].includes(hashTab)) activeTab = hashTab;
   if (!getAuthToken()) {
+    detachAccountData();
     showAuth();
     return;
   }

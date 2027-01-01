@@ -1,5 +1,5 @@
 import { mediaUrl } from './config.js';
-import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=13';
+import { api, getAuthToken, getCachedUser, setAuthToken, subscribeLiveSync } from './api.js?v=14';
 import { initImageLoaders } from './img-loader.js';
 import { initPasswordToggles } from './password-toggle.js';
 import { starRatingHtml, initStarRating } from './stars.js';
@@ -19,7 +19,7 @@ import {
   toggleWishlist,
   getCartTotals,
   couponEffectivePercent
-} from './store.js?v=13';
+} from './store.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 
@@ -109,6 +109,23 @@ function closeCart() {
   $('cartDrawer').classList.add('hidden');
   const anyOpen = document.querySelector('.modal:not(.hidden)');
   if (!anyOpen) document.body.style.overflow = '';
+}
+
+// Add an item to the signed-in account bag. A guest must sign in first.
+function addToBag(product, size, color, qty, afterAdd = null) {
+  const run = () => {
+    if (addToCart(product, size, color, qty) === false) {
+      toast('Sign in to add items to your bag.', 'error');
+      return;
+    }
+    renderCartBadge();
+    if (afterAdd) afterAdd();
+  };
+  if (!isSignedIn()) {
+    promptSignIn('Sign in to your account to add items to your bag.', run);
+    return;
+  }
+  run();
 }
 
 const USP_ICONS = {
@@ -808,10 +825,10 @@ function renderProducts() {
     btn.addEventListener('click', () => {
       const p = state.products.find(x => x.id === Number(btn.dataset.quickAdd));
       if (!p || p.stock_qty <= 0) return;
-      addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
-      renderCartBadge();
-      toast(`Added "${p.name}" to your bag`, 'success');
-      openCart();
+      addToBag(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1, () => {
+        toast(`Added "${p.name}" to your bag`, 'success');
+        openCart();
+      });
     });
   });
 
@@ -907,10 +924,10 @@ function renderTopRated() {
     btn.addEventListener('click', () => {
       const p = state.products.find(x => x.id === Number(btn.dataset.quickAdd));
       if (!p || p.stock_qty <= 0) return;
-      addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
-      renderCartBadge();
-      toast(`Added "${p.name}" to your bag`, 'success');
-      openCart();
+      addToBag(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1, () => {
+        toast(`Added "${p.name}" to your bag`, 'success');
+        openCart();
+      });
     });
   });
   grid.querySelectorAll('[data-wish]').forEach(btn => {
@@ -1354,11 +1371,11 @@ function renderProductModal(body, productId, data) {
       $('pdpQtyVal').textContent = qty;
     });
     $('pdpAddBtn')?.addEventListener('click', () => {
-      addToCart(p, selectedSize, selectedColor, qty);
-      renderCartBadge();
-      closeModal('productModal');
-      toast(`Added ${qty}× "${p.name}" to your bag`, 'success');
-      openCart();
+      addToBag(p, selectedSize, selectedColor, qty, () => {
+        closeModal('productModal');
+        toast(`Added ${qty}× "${p.name}" to your bag`, 'success');
+        openCart();
+      });
     });
 
     $('reviewSignInBtn')?.addEventListener('click', () => {
@@ -1987,9 +2004,10 @@ function openWishlistModal() {
       btn.addEventListener('click', () => {
         const p = state.products.find(x => x.id === Number(btn.dataset.wishAdd));
         if (!p) return;
-        addToCart(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1);
-        closeModal('wishlistModal');
-        openCart();
+        addToBag(p, (p.sizes && p.sizes[0]) || 'M', (p.colors && p.colors[0] && p.colors[0].name) || 'Default', 1, () => {
+          closeModal('wishlistModal');
+          openCart();
+        });
       });
     });
     body.querySelectorAll('[data-wish-rm]').forEach(btn => {
@@ -2025,7 +2043,13 @@ function renderOrderStatusTimeline(status) {
 
 function wireEvents() {
   enhanceSelects();
-  $('cartBtn').addEventListener('click', openCart);
+  $('cartBtn').addEventListener('click', () => {
+    if (!isSignedIn()) {
+      promptSignIn('Sign in to your account to see your bag.');
+      return;
+    }
+    openCart();
+  });
   $('closeCartBtn').addEventListener('click', closeCart);
   $('cartBackdrop').addEventListener('click', closeCart);
   $('checkoutBtn').addEventListener('click', openCheckoutModal);
@@ -2284,6 +2308,9 @@ async function init() {
     // Keep the cached shop on screen when the server is slow or asleep.
     if (!hadCache) showCatalogError(err);
   }
+
+  // The bag and wishlist belong to an account. Remove old local data for a guest.
+  if (!state.user) detachAccountData();
 
   // Bring in the saved bag and wishlist of the signed-in account (from any device).
   if (state.user) {

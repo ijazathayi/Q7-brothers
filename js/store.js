@@ -1,8 +1,8 @@
-import { api, getAuthToken } from './api.js?v=13';
+import { api, getAuthToken } from './api.js?v=14';
 
 const CART_KEY = 'q7_cart_v1';
 const WISHLIST_KEY = 'q7_wishlist_v1';
-// Which account owns the bag saved on this device. Empty means a guest bag.
+// Which account owns the bag saved on this device. The bag always belongs to an account.
 const CART_OWNER_KEY = 'q7_cart_owner_v1';
 // '1' means the local bag has changes that are not saved to the account yet.
 const CART_DIRTY_KEY = 'q7_cart_dirty_v1';
@@ -83,7 +83,7 @@ let cartSyncTimer = null;
 
 function queueCartSync() {
   const owner = getCartOwner();
-  if (!owner || !getAuthToken()) return; // A guest bag stays on this device until sign-in.
+  if (!owner || !getAuthToken()) return; // A guest cannot add items to the bag.
   setCartDirty(true);
   if (cartSyncTimer) clearTimeout(cartSyncTimer);
   cartSyncTimer = setTimeout(pushCartToServer, 500);
@@ -111,33 +111,10 @@ async function pushCartToServer() {
   }
 }
 
-// Two bags for the same account: same product joins and adds the quantity.
-function mergeCartItems(serverItems, localItems) {
-  const map = new Map();
-  for (const it of serverItems) {
-    if (it && it.key) map.set(it.key, { ...it });
-  }
-  for (const it of localItems) {
-    if (!it || !it.key) continue;
-    const prev = map.get(it.key);
-    if (prev) {
-      const stock = Math.max(1, Number(prev.stock_qty || it.stock_qty || 99));
-      map.set(it.key, {
-        ...prev,
-        qty: Math.min(stock, (Number(prev.qty) || 1) + (Number(it.qty) || 1))
-      });
-    } else {
-      map.set(it.key, { ...it });
-    }
-  }
-  return [...map.values()];
-}
-
-// Load the bag of this account and join it with the bag on this device.
+// Load the bag of this account. The bag always comes from the account.
 // Rules:
-// - First sign-in with a guest bag: join both bags and save them to the account.
-// - Same account on a second device: the account bag wins.
-// - Local changes that failed to save: send the local bag again.
+// - Same account and local changes that failed to save: send the local bag again.
+// - Same account on another device, or a different account: the account bag wins.
 export async function syncCartWithAccount(user) {
   const uid = user && user.id ? String(user.id) : '';
   if (!uid || !getAuthToken()) return false;
@@ -155,20 +132,14 @@ export async function syncCartWithAccount(user) {
 
   let next;
   try {
-    if (owner !== uid && !owner && state.cart.length > 0) {
-      // Guest bag joins the account bag.
-      const merged = mergeCartItems(serverItems, state.cart);
-      const res = await api.saveMyCart(merged);
-      next = Array.isArray(res.items) ? res.items : merged;
-    } else if (owner === uid && isCartDirty()) {
+    if (owner === uid && isCartDirty()) {
       const res = await api.saveMyCart(state.cart);
       next = Array.isArray(res.items) ? res.items : state.cart;
     } else {
-      // Same account (fresh copy of the account bag) or a different account (replace it).
       next = serverItems;
     }
   } catch {
-    if (owner === uid || !owner) {
+    if (owner === uid) {
       setCartOwner(uid);
       setCartDirty(true);
     }
@@ -288,7 +259,7 @@ export function detachAccountData() {
   emitWishlistChanged();
 }
 
-// Save the bag on this device and send it to the account when signed in.
+// Save the bag on this device and send it to the signed-in account.
 export function saveCart() {
   writeCart();
   emitCartChanged();
@@ -312,6 +283,8 @@ export function formatMoney(amount) {
 }
 
 export function addToCart(product, size, color, qty = 1) {
+  // The bag belongs to an account. A guest cannot add items.
+  if (!getAuthToken()) return false;
   const key = product.cart_key || `${product.id}__${size}__${color}`;
   const existing = state.cart.find(item => item.key === key);
   if (existing) {
@@ -336,6 +309,7 @@ export function addToCart(product, size, color, qty = 1) {
     });
   }
   saveCart();
+  return true;
 }
 
 export function updateCartQty(key, delta) {
